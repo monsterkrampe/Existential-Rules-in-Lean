@@ -62,7 +62,7 @@ theorem Rule.mapped_body_body_database_pretrigger {r : Rule sig} : r.body_databa
   unfold body_database body_database_pretrigger
   apply Set.ext; intro f
   simp only [PreTrigger.mapped_body, List.mem_toSet, TermMapping.mem_apply_generalized_atom_list]
-  simp only [cast_withFreshConstants, TermMapping.mem_apply_generalized_atom_list]
+  simp only [cast_withFreshConstants, FunctionFreeConjunction.cast_withFreshConstants, TermMapping.mem_apply_generalized_atom_list]
   simp only [Database.toFactSet, List.mem_toSet]
   simp only [TermMapping.apply_generalized_atom_list, List.mem_map]
   constructor
@@ -157,47 +157,47 @@ We define a structure, which is almost a `CyclicityPrefix` (missing some last co
 We split this mainly to add some auxiliary definitions that we can use to express the remaining conditions more easily.
 -/
 structure PreCyclicityPrefix
+    -- TODO: UP NEXT. Try to use "sig" as much as possible without casting. Try to instead define transformations for e.g. ObsolescenceCondition and HeadChoice to the new Signature. This would be done with respect to the very general `Signature.withFreshConstants` cast and live directly in `SignatureWithFreshConstants.lean`. We will need similar transformations for the RepeatableUnblockability (if I'm not mistaken) and doing the change here will be a good exercise to prepare this.
     [Inhabited sig.C]
     (obs : ObsolescenceCondition sig.withFreshConstantsForVars)
     {rules : RuleSet sig}
-    {hc : HeadChoice rules.cast_withFreshConstantsForVars}
-    (hc_consistent : hc.consistent_for_same_rule)
+    {hc : HeadChoice rules}
     {rule : Rule sig}
     (rule_mem : rule ∈ rules)
-    (rule_hc_exis : (rule.body_database_trigger rule_mem).val.rule.existential_vars_for_head_disjunct (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt ≠ []) where
-  body_database_trigger_unblockable : (rule.body_database_trigger rule_mem).kbUnblockable obs (rule.body_kb rules) hc
+    (rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []) where
+  body_database_trigger_unblockable : (rule.body_database_trigger rule_mem).kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only
   -- this list does not include the initial database trigger
   triggers : FiniteTriggerList rules.cast_withFreshConstantsForVars
   -- the first conditions are also found in the `CyclicityDerivation`; `growing` and `unblockable` are missing though
-  adheres_to_headChoice : triggers.adheres_to_headChoice hc
-  triggers_loaded : triggers.loaded (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet)
+  adheres_to_headChoice : triggers.adheres_to_headChoice hc.cast_withFreshConstants_rule_only
+  triggers_loaded : triggers.loaded (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet)
   -- from here things are different
   ex_last_trigger : ∃ last ∈ triggers.getLast?, last.fst.val.rule = rule.cast_withFreshConstantsForVars
 
 namespace PreCyclicityPrefix
 
-variable [Inhabited sig.C] {obs : ObsolescenceCondition sig.withFreshConstantsForVars} {rules : RuleSet sig} {hc : HeadChoice rules.cast_withFreshConstantsForVars} {hc_consistent : hc.consistent_for_same_rule} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : (rule.body_database_trigger rule_mem).val.rule.existential_vars_for_head_disjunct (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt ≠ []}
+variable [Inhabited sig.C] {obs : ObsolescenceCondition sig.withFreshConstantsForVars} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
 
 /-- The triggers are not empty. -/
-theorem triggers_ne_nil {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} : cp.triggers ≠ [] := by
+theorem triggers_ne_nil {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} : cp.triggers ≠ [] := by
   rcases cp.ex_last_trigger with ⟨_, mem, _⟩
   intro contra; simp [contra] at mem
 
 /-- We can cast the triggers into a `FiniteNonEmptyTriggerList`. -/
-def to_FiniteNonEmptyTriggerList (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) :
+def to_FiniteNonEmptyTriggerList (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) :
     FiniteNonEmptyTriggerList rules.cast_withFreshConstantsForVars :=
   NonEmptyList.from_ne_nil cp.triggers cp.triggers_ne_nil
 
 /-- Since the trigger list is not empty, we can get the last trigger. -/
-def last_trigger (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) :
+def last_trigger (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) :
     ChaseNodeOrigin rules.cast_withFreshConstantsForVars :=
   cp.triggers.getLast cp.triggers_ne_nil
 
 /-- The `last_trigger` occurs in `triggers`. -/
-theorem last_trigger_mem {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} : cp.last_trigger ∈ cp.triggers := by simp [last_trigger]
+theorem last_trigger_mem {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} : cp.last_trigger ∈ cp.triggers := by simp [last_trigger]
 
 /-- The `ex_last_trigger` property expressed for the `last_trigger` shortcut. -/
-theorem rule_last_trigger {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem rule_last_trigger {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.last_trigger.fst.val.rule = rule.cast_withFreshConstantsForVars := by
   rcases cp.ex_last_trigger with ⟨last, mem, h⟩
   suffices last = cp.last_trigger by rw [← this]; exact h
@@ -209,12 +209,12 @@ theorem rule_last_trigger {cp : PreCyclicityPrefix obs hc_consistent rule_mem ru
 In the end, we want to repeat the prefix using a constant mapping expressing the mapping from the database trigger to the last trigger.
 This mapping is what is defined here.
 -/
-def constantMappingForRepetition (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) :
+def constantMappingForRepetition (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) :
     ConstantMapping sig.withFreshConstantsForVars :=
   cp.last_trigger.fst.val.subs.toConstantMapping_for_sig_withFreshConstantsForVars
 
 /-- The `constantMappingForRepetition` and repetitions thereof do not alter constants occurring in rules. -/
-theorem constantMappingForRepetition_on_rule_constants {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis}
+theorem constantMappingForRepetition_on_rule_constants {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis}
     {c : sig.withFreshConstantsForVars.C}
     (c_mem : c ∈ rules.cast_withFreshConstantsForVars.constants) : ∀ n, cp.constantMappingForRepetition.repeat_fun n c = .const c := by
   intro n; induction n with
@@ -228,7 +228,7 @@ theorem constantMappingForRepetition_on_rule_constants {cp : PreCyclicityPrefix 
     exists d; rw [c_eq]
 
 /-- The `last_trigger` os exactly the initial database trigger with the `constantMappingForRepetition` applied. (Because this is essentially how the `constantMappingForRepetition` is defined.) -/
-theorem last_trigger_eq {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem last_trigger_eq {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.last_trigger.fst = (rule.body_database_trigger rule_mem).extend_with_groundTermMapping cp.constantMappingForRepetition.apply_ground_term := by
   apply Subtype.ext
   simp only [Rule.body_database_trigger]
@@ -242,13 +242,14 @@ theorem last_trigger_eq {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule
     apply funext; simp
 
 /-- The `last_trigger` result is the result of the initial trigger with the `constantMappingForRepetition` applied afterwards. -/
-theorem result_last_trigger {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
-    cp.last_trigger.result = (rule.body_database_origin rule_mem hc).result.map cp.constantMappingForRepetition.apply_fact := by
+theorem result_last_trigger {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
+    cp.last_trigger.result =
+    (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.map cp.constantMappingForRepetition.apply_fact := by
   have adheres := cp.adheres_to_headChoice cp.last_trigger cp.last_trigger_mem
   rw [ChaseNodeOrigin.result_eq_of_adheres_to_headChoice adheres]
   rw [last_trigger_eq]
   simp only [ChaseNodeOrigin.result, Rule.body_database_origin, RTrigger.output_for_headChoice]
-  suffices (hc ((rule.body_database_trigger rule_mem).extend_with_groundTermMapping cp.constantMappingForRepetition.apply_ground_term)).val = (hc (rule.body_database_trigger rule_mem)).val by
+  suffices (hc.cast_withFreshConstants_rule_only ((rule.body_database_trigger rule_mem).extend_with_groundTermMapping cp.constantMappingForRepetition.apply_ground_term)).val = (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).val by
     simp only [this]
     apply List.ext_getElem
     . simp [PreTrigger.mapped_head]
@@ -262,20 +263,20 @@ theorem result_last_trigger {cp : PreCyclicityPrefix obs hc_consistent rule_mem 
       . apply Set.mem_map_of_mem; exact rule_mem
       . apply Rule.head_constants_subset_constants
         apply List.mem_flatMap_of_mem
-        . exact List.getElem_mem (hc (rule.body_database_trigger rule_mem)).isLt
+        . exact List.getElem_mem (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt
         apply List.mem_flatMap_of_mem
         . apply List.getElem_mem (n := j); rw [List.length_map] at lt2
-          have := (rule.body_database_trigger rule_mem).val.length_each_mapped_head (hc (rule.body_database_trigger rule_mem)).val
-          rw [List.getElem?_eq_getElem (hc (rule.body_database_trigger rule_mem)).isLt, List.getElem?_eq_getElem (by rw [PreTrigger.length_mapped_head]; exact (hc (rule.body_database_trigger rule_mem)).isLt)] at this
+          have := (rule.body_database_trigger rule_mem).val.length_each_mapped_head (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).val
+          rw [List.getElem?_eq_getElem (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt, List.getElem?_eq_getElem (by rw [PreTrigger.length_mapped_head]; exact (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt)] at this
           simp only [Option.map_some, Option.some_inj] at this
           rw [this] at lt2
           exact lt2
         . exact d_mem
-  apply hc_consistent; simp
+  apply HeadChoice.consistent_for_same_rule_of_cast_withFreshConstants_rule_only; simp
 
 /-- The `last_trigger` is loaded for the fact set immediately preceeding it. -/
-theorem last_trigger_loaded {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
-    cp.last_trigger.fst.val.loaded (FiniteTriggerList.result (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet) cp.triggers.dropLast) := by
+theorem last_trigger_loaded {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
+    cp.last_trigger.fst.val.loaded (FiniteTriggerList.result (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet) cp.triggers.dropLast) := by
   simp only [last_trigger, List.getLast_eq_getElem, List.dropLast_eq_take]
   have lt : cp.triggers.length - 1 < cp.triggers.length := by
     apply Nat.pred_lt_self; grind [cp.triggers_ne_nil]
@@ -288,7 +289,7 @@ theorem last_trigger_loaded {cp : PreCyclicityPrefix obs hc_consistent rule_mem 
 Returns the ith repetition of the trigger list obtained by extending the triggers with the `constantMappingForRepetition` i times.
 This is used for constructing an infinite list of finite trigger lists.
 -/
-def ithRepetition (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) (i : Nat) :
+def ithRepetition (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) (i : Nat) :
     FiniteNonEmptyTriggerList rules.cast_withFreshConstantsForVars :=
   let trgs : FiniteTriggerList rules.cast_withFreshConstantsForVars :=
     cp.triggers.map (fun orig => ⟨
@@ -304,14 +305,14 @@ def ithRepetition (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_ex
     simp [to_FiniteNonEmptyTriggerList])
 
 /-- The 0-th repetition is the original trigger list. -/
-theorem ithRepetition_zero {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} : cp.ithRepetition 0 = cp.to_FiniteNonEmptyTriggerList := by
+theorem ithRepetition_zero {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} : cp.ithRepetition 0 = cp.to_FiniteNonEmptyTriggerList := by
   simp only [ithRepetition, to_FiniteNonEmptyTriggerList]
   congr
   apply List.map_id''
   intro _; rw [ConstantMapping.repeat_zero, ConstantMapping.apply_ground_term_id]; constructor
 
 /-- Every following repetition results from extending the triggers with a single application of the `constantMappingForRepetition`. -/
-theorem ithRepetition_succ {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} {i : Nat} :
+theorem ithRepetition_succ {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} {i : Nat} :
     cp.ithRepetition i.succ = NonEmptyList.from_ne_nil ((cp.ithRepetition i).toList.map (fun orig => ⟨
       orig.fst.extend_with_groundTermMapping cp.constantMappingForRepetition.apply_ground_term,
       orig.snd
@@ -323,11 +324,11 @@ theorem ithRepetition_succ {cp : PreCyclicityPrefix obs hc_consistent rule_mem r
 
 /-- The length of every repetition matches the length of the original trigger list. -/
 @[simp, grind =]
-theorem length_ithRepetition {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} {i : Nat} : (cp.ithRepetition i).toList.length = cp.triggers.length := by
+theorem length_ithRepetition {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} {i : Nat} : (cp.ithRepetition i).toList.length = cp.triggers.length := by
   simp [ithRepetition]
 
 /-- The result of a trigger in the ithRepetition can be obtained by applying the constant mapping to the original trigger result. -/
-theorem result_ithRepetition {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} {i : Nat} : ∀ {j : Nat} (lt : j < cp.triggers.length),
+theorem result_ithRepetition {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} {i : Nat} : ∀ {j : Nat} (lt : j < cp.triggers.length),
     ((cp.ithRepetition i).toList[j]'(by grind)).result = cp.triggers[j].result.map (cp.constantMappingForRepetition.repeat_fun i).apply_fact := by
   intro j lt
   suffices ((cp.ithRepetition i).toList[j]'(by grind)).result = (cp.triggers[j].fst.extend_with_groundTermMapping (cp.constantMappingForRepetition.repeat_fun i).apply_ground_term).val.mapped_head[cp.triggers[j].snd] by
@@ -354,13 +355,13 @@ theorem result_ithRepetition {cp : PreCyclicityPrefix obs hc_consistent rule_mem
   rw [List.getElem_map]
 
 /-- We can arrange the i-th repetitions into an infinite list. -/
-def infiniteList_of_finiteLists (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) :
+def infiniteList_of_finiteLists (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) :
     InfiniteList (FiniteNonEmptyTriggerList rules.cast_withFreshConstantsForVars) :=
   fun i => cp.ithRepetition i
 
 /-- Each repetition adheres to the headChoice. -/
-theorem infiniteList_of_finiteLists_adheres {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} : ∀ l ∈ cp.infiniteList_of_finiteLists,
-    FiniteTriggerList.adheres_to_headChoice l.toList hc := by
+theorem infiniteList_of_finiteLists_adheres {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} : ∀ l ∈ cp.infiniteList_of_finiteLists,
+    FiniteTriggerList.adheres_to_headChoice l.toList hc.cast_withFreshConstants_rule_only := by
   intro l l_mem orig orig_mem
   simp only [InfiniteList.mem_iff, InfiniteList.compute_get, infiniteList_of_finiteLists, ithRepetition] at l_mem
   rcases l_mem with ⟨_, l_mem⟩
@@ -368,12 +369,12 @@ theorem infiniteList_of_finiteLists_adheres {cp : PreCyclicityPrefix obs hc_cons
   rw [List.mem_map] at orig_mem; rcases orig_mem with ⟨orig', orig'_mem, orig_eq⟩
   rw [← orig_eq]; simp only [ChaseNodeOrigin.adheres_to_headChoice]
   rw [cp.adheres_to_headChoice orig' orig'_mem]
-  apply hc_consistent; simp
+  apply hc.consistent_for_same_rule_of_cast_withFreshConstants_rule_only; simp
 
 /-- Each repetition is loaded. -/
-theorem infiniteList_of_finiteLists_loaded {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
-    ∀ i, FiniteTriggerList.loaded (InfiniteTriggerList.startForFiniteList cp.infiniteList_of_finiteLists (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet) i) (cp.infiniteList_of_finiteLists.get i).toList := by
-  suffices ∀ i j, (GroundTermMapping.applyFactSet (cp.constantMappingForRepetition.repeat_fun i).apply_ground_term (FiniteTriggerList.result (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet) (cp.triggers.take j))) ⊆ FiniteTriggerList.result (InfiniteTriggerList.startForFiniteList cp.infiniteList_of_finiteLists (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet) i) ((cp.infiniteList_of_finiteLists.get i).toList.take j) by
+theorem infiniteList_of_finiteLists_loaded {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
+    ∀ i, FiniteTriggerList.loaded (InfiniteTriggerList.startForFiniteList cp.infiniteList_of_finiteLists (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet) i) (cp.infiniteList_of_finiteLists.get i).toList := by
+  suffices ∀ i j, (GroundTermMapping.applyFactSet (cp.constantMappingForRepetition.repeat_fun i).apply_ground_term (FiniteTriggerList.result (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet) (cp.triggers.take j))) ⊆ FiniteTriggerList.result (InfiniteTriggerList.startForFiniteList cp.infiniteList_of_finiteLists (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet) i) ((cp.infiniteList_of_finiteLists.get i).toList.take j) by
     intro i
     unfold FiniteTriggerList.loaded
     rw [FiniteTriggerList.trigger_property_holds_iff]
@@ -454,12 +455,12 @@ theorem infiniteList_of_finiteLists_loaded {cp : PreCyclicityPrefix obs hc_consi
           apply Set.subset_refl
 
 /-- Then, we can turn the infinite list of i-th repetitions into a single infinite list and also prepend the initial trigger. -/
-def infiniteTriggerList (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) : InfiniteTriggerList rules.cast_withFreshConstantsForVars :=
-  InfiniteList.cons (rule.body_database_origin rule_mem hc) (InfiniteTriggerList.fromFiniteLists cp.infiniteList_of_finiteLists)
+def infiniteTriggerList (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) : InfiniteTriggerList rules.cast_withFreshConstantsForVars :=
+  InfiniteList.cons (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only) (InfiniteTriggerList.fromFiniteLists cp.infiniteList_of_finiteLists)
 
 /-- The `infiniteTriggerList` adheres to the head choice because the `PreCyclicityPrefix` does. -/
-theorem infiniteTriggerList_adheres {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
-    cp.infiniteTriggerList.adheres_to_headChoice hc := by
+theorem infiniteTriggerList_adheres {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
+    cp.infiniteTriggerList.adheres_to_headChoice hc.cast_withFreshConstants_rule_only := by
   unfold infiniteTriggerList
   intro orig orig_mem
   cases InfiniteList.mem_cons.mp orig_mem with
@@ -469,7 +470,7 @@ theorem infiniteTriggerList_adheres {cp : PreCyclicityPrefix obs hc_consistent r
     exact infiniteList_of_finiteLists_adheres
 
 /-- The `infiniteTriggerList` is loaded because the `PreCyclicityPrefix` is. -/
-theorem infiniteTriggerList_loaded {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteTriggerList_loaded {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.infiniteTriggerList.loaded rule.body_database.toFactSet.val := by
   unfold infiniteTriggerList
   apply (InfiniteTriggerList.trigger_property_holds_iff_holds_for_head_and_tail (property := fun orig => orig.fst.val.loaded)).mpr
@@ -480,55 +481,55 @@ theorem infiniteTriggerList_loaded {cp : PreCyclicityPrefix obs hc_consistent ru
     exact cp.infiniteList_of_finiteLists_loaded
 
 /-- The infinite list of triggers can be turned into a regularChaseDerivationSkeleton. -/
-def infiniteRegularChaseDerivationSkeleton (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) :
+def infiniteRegularChaseDerivationSkeleton (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) :
     RegularChaseDerivationSkeleton rules.cast_withFreshConstantsForVars :=
   cp.infiniteTriggerList.to_regularChaseDerivationSkeleton rule.body_database.toFactSet.val
 
 /-- Since the `infiniteRegularChaseDerivationSkeleton` is infinite, every suffix has a next value. -/
-theorem infiniteRegularChaseDerivationSkeleton_next_some_of_suffix {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} {cd2 : RegularChaseDerivationSkeleton rules.cast_withFreshConstantsForVars} (suffix : cd2 <:+ cp.infiniteRegularChaseDerivationSkeleton) :
+theorem infiniteRegularChaseDerivationSkeleton_next_some_of_suffix {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} {cd2 : RegularChaseDerivationSkeleton rules.cast_withFreshConstantsForVars} (suffix : cd2 <:+ cp.infiniteRegularChaseDerivationSkeleton) :
     cd2.next.isSome := by
   rw [ChaseDerivationSkeleton.IsSuffix_iff] at suffix; rcases suffix with ⟨m, suffix⟩
   simp [← suffix, infiniteRegularChaseDerivationSkeleton, InfiniteTriggerList.to_regularChaseDerivationSkeleton, ChaseDerivationSkeleton.next, PossiblyInfiniteList.head_eq]
 
 /-- A shortcut for unwrapping the next element of the `infiniteRegularChaseDerivationSkeleton`. -/
-def infiniteRegularChaseDerivationSkeleton_next (cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis) : RegularChaseNode rules.cast_withFreshConstantsForVars := cp.infiniteRegularChaseDerivationSkeleton.next.get (infiniteRegularChaseDerivationSkeleton_next_some_of_suffix PossiblyInfiniteList.IsSuffix_refl)
+def infiniteRegularChaseDerivationSkeleton_next (cp : PreCyclicityPrefix obs rule_mem rule_hc_exis) : RegularChaseNode rules.cast_withFreshConstantsForVars := cp.infiniteRegularChaseDerivationSkeleton.next.get (infiniteRegularChaseDerivationSkeleton_next_some_of_suffix PossiblyInfiniteList.IsSuffix_refl)
 
 /-- The above shortcut behaves as expected. -/
-theorem infiniteRegularChaseDerivationSkeleton_next_def {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_next_def {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.infiniteRegularChaseDerivationSkeleton.next = some cp.infiniteRegularChaseDerivationSkeleton_next := by
   simp [infiniteRegularChaseDerivationSkeleton_next]
 
 /-- The head of the `infiniteRegularChaseDerivationSkeleton` is the `Rule.body_database` of the initial rule. -/
-theorem infiniteRegularChaseDerivationSkeleton_head_eq_body_database {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_head_eq_body_database {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.infiniteRegularChaseDerivationSkeleton.head.facts = rule.body_database.toFactSet.val := by
   simp [infiniteRegularChaseDerivationSkeleton, InfiniteTriggerList.to_regularChaseDerivationSkeleton, ChaseDerivationSkeleton.head, PossiblyInfiniteList.head_eq]
 
 /-- The head of the `infiniteRegularChaseDerivationSkeleton` has no origin. -/
-theorem infiniteRegularChaseDerivationSkeleton_origin_head_eq_none {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_origin_head_eq_none {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.infiniteRegularChaseDerivationSkeleton.head.origin = none := by
   simp [infiniteRegularChaseDerivationSkeleton, InfiniteTriggerList.to_regularChaseDerivationSkeleton, ChaseDerivationSkeleton.head, PossiblyInfiniteList.head_eq, ← RegularChaseNode.origin_eq]
 
 /-- The "next" node of the `infiniteRegularChaseDerivationSkeleton` is the result of `Rule.body_database_origin` of the initial rule. -/
-theorem infiniteRegularChaseDerivationSkeleton_next_eq {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
-    cp.infiniteRegularChaseDerivationSkeleton_next = { facts := (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet), origin := rule.body_database_origin rule_mem hc, facts_contain_origin_result := by intro orig orig_mem; rw [Option.mem_some] at orig_mem; rw [← orig_mem]; apply Set.subset_union_of_subset_right; exact Set.subset_refl } := by
+theorem infiniteRegularChaseDerivationSkeleton_next_eq {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
+    cp.infiniteRegularChaseDerivationSkeleton_next = { facts := (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet), origin := rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only, facts_contain_origin_result := by intro orig orig_mem; rw [Option.mem_some] at orig_mem; rw [← orig_mem]; apply Set.subset_union_of_subset_right; exact Set.subset_refl } := by
   simp only [infiniteRegularChaseDerivationSkeleton_next, infiniteRegularChaseDerivationSkeleton, InfiniteTriggerList.to_regularChaseDerivationSkeleton, ChaseDerivationSkeleton.next, PossiblyInfiniteList.head_eq, infiniteTriggerList, PossiblyInfiniteList.get?_tail, PossiblyInfiniteList.get?_from_infiniteList, Option.get_some]
   rw [RegularChaseNode.mk.injEq]; constructor
   . rw [InfiniteTriggerList.facts_get_to_ChaseNode_list, InfiniteTriggerList.factSet_at_succ']; simp
   . rw [← RegularChaseNode.origin_eq]; simp
 
 /-- The "next" node of the `infiniteRegularChaseDerivationSkeleton` is the result of `Rule.body_database_origin` of the initial rule. -/
-theorem infiniteRegularChaseDerivationSkeleton_facts_next_eq_result_body_database_origin {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_facts_next_eq_result_body_database_origin {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.infiniteRegularChaseDerivationSkeleton_next.facts =
-    (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet) := by
+    (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet) := by
   rw [infiniteRegularChaseDerivationSkeleton_next_eq]
 
 /-- The head of the `infiniteRegularChaseDerivationSkeleton` contains only finitely many facts because the head is the rule database. -/
-theorem infiniteRegularChaseDerivationSkeleton_head_finite {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_head_finite {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.infiniteRegularChaseDerivationSkeleton.head.facts.finite := by
   rw [infiniteRegularChaseDerivationSkeleton_head_eq_body_database]; exact rule.body_database.toFactSet.property.left
 
 /-- Every node in the `infiniteRegularChaseDerivationSkeleton` has a finite fact set. -/
-theorem infiniteRegularChaseDerivationSkeleton_facts_finite_of_mem {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_facts_finite_of_mem {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     ∀ node ∈ cp.infiniteRegularChaseDerivationSkeleton, node.facts.finite := by
   intro node node_mem
   rw [RegularChaseDerivationSkeleton.facts_node_eq_union_initial_and_generated node_mem]
@@ -537,25 +538,33 @@ theorem infiniteRegularChaseDerivationSkeleton_facts_finite_of_mem {cp : PreCycl
   . exact RegularChaseDerivationSkeleton.generatedFacts_finite_of_mem node_mem
 
 /-- The head of the `infiniteRegularChaseDerivationSkeleton` is not empty because there is at least one existential variable in the initial rule. -/
-theorem infiniteRegularChaseDerivationSkeleton_terms_next_not_empty {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_terms_next_not_empty {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     cp.infiniteRegularChaseDerivationSkeleton_next.facts.terms ≠ ∅ := by
   rw [infiniteRegularChaseDerivationSkeleton_facts_next_eq_result_body_database_origin]
   rcases List.exists_mem_of_ne_nil _ rule_hc_exis with ⟨v, v_mem⟩
-  suffices (rule.body_database_trigger rule_mem).val.functional_term_for_var (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt v v_mem ∈ FactSet.terms (rule.body_database_origin rule_mem hc).result.toSet by
+  have cast_rule_mem : (rule.cast_withFreshConstants (Fresh := sig.V)) ∈ rules.cast_withFreshConstants := Set.mem_map_of_mem rule_mem
+  have v_mem : v ∈ (rule.body_database_trigger rule_mem).val.rule.existential_vars_for_head_disjunct (hc.cast_withFreshConstants_rule_only.forRule cast_rule_mem).val (hc.cast_withFreshConstants_rule_only.forRule cast_rule_mem).isLt := by
+    simp only [Rule.body_database_trigger, Rule.body_database_pretrigger]
+    suffices (hc.cast_withFreshConstants_rule_only.forRule cast_rule_mem).val = (hc.forRule rule_mem).val by
+      simp only [this]
+      rw [Rule.existential_vars_head_disjunct_cast_withFreshConstants]
+      exact v_mem
+    exact hc.cast_withFreshConstants_rule_only_eq _ _
+  suffices (rule.body_database_trigger rule_mem).val.functional_term_for_var (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).val (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt v v_mem ∈ FactSet.terms (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet by
     intro contra; rw [Set.ext_iff] at contra
-    specialize contra ((rule.body_database_trigger rule_mem).val.functional_term_for_var (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt v v_mem)
+    specialize contra ((rule.body_database_trigger rule_mem).val.functional_term_for_var (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).val (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt v v_mem)
     conv at contra => right; simp only [EmptyCollection.emptyCollection, Membership.mem]
     rw [← contra]
     rw [FactSet.terms_union]
     apply Set.mem_union_of_mem_right
     exact this
   simp only [FactSet.mem_terms_toSet, ChaseNodeOrigin.result, Rule.body_database_origin]
-  rw [(rule.body_database_trigger rule_mem).val.mem_terms_mapped_head_iff _ (hc (rule.body_database_trigger rule_mem)).isLt]
+  rw [(rule.body_database_trigger rule_mem).val.mem_terms_mapped_head_iff _ (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt]
   apply Or.inr; apply Or.inr
   apply PreTrigger.mem_fresh_terms_of_functional_for_exis_var
 
 /-- Every node in the `infiniteRegularChaseDerivationSkeleton` has a non-empty fact set. -/
-theorem infiniteRegularChaseDerivationSkeleton_terms_not_empty_of_mem {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_terms_not_empty_of_mem {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
     ∀ node ∈ cp.infiniteRegularChaseDerivationSkeleton.tail (by simp [infiniteRegularChaseDerivationSkeleton_next_def]), node.facts.terms ≠ ∅ := by
   intro node node_mem
   rw [RegularChaseDerivationSkeleton.facts_node_eq_union_initial_and_generated node_mem]
@@ -573,8 +582,8 @@ theorem infiniteRegularChaseDerivationSkeleton_terms_not_empty_of_mem {cp : PreC
   apply contra; rw [FactSet.terms_union]; apply Set.mem_union_of_mem_left; exact e_mem
 
 /-- The `infiniteRegularChaseDerivationSkeleton` also adheres to the head choice since the `infiniteTriggerList` does. (This holds by definition.) -/
-theorem infiniteRegularChaseDerivationSkeleton_adheres {cp : PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis} :
-    cp.infiniteRegularChaseDerivationSkeleton.adheres_to_headChoice hc := by
+theorem infiniteRegularChaseDerivationSkeleton_adheres {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} :
+    cp.infiniteRegularChaseDerivationSkeleton.adheres_to_headChoice hc.cast_withFreshConstants_rule_only := by
   intro node node_mem orig orig_mem
   apply cp.infiniteTriggerList_adheres
   simp only [infiniteRegularChaseDerivationSkeleton, InfiniteTriggerList.to_regularChaseDerivationSkeleton] at node_mem
@@ -596,13 +605,12 @@ structure CyclicityPrefix
     (obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs)
     (unblk : RepeatableUnblockability obs)
     {rules : RuleSet sig}
-    {hc : HeadChoice rules.cast_withFreshConstantsForVars}
-    (hc_consistent : hc.consistent_for_same_rule)
+    {hc : HeadChoice rules}
     {rule : Rule sig}
     (rule_mem : rule ∈ rules)
-    (rule_hc_exis : (rule.body_database_trigger rule_mem).val.rule.existential_vars_for_head_disjunct (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt ≠ [])
-    extends PreCyclicityPrefix obs hc_consistent rule_mem rule_hc_exis where
-  triggers_unblockable : ∀ orig ∈ triggers, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars hc orig.fst
+    (rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ [])
+    extends PreCyclicityPrefix obs rule_mem rule_hc_exis where
+  triggers_unblockable : ∀ orig ∈ triggers, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars hc.cast_withFreshConstants_rule_only orig.fst
   -- The following is not stated as in the RPC paper but should mean the same thing. The paper states that the constantMappingForRepetition is reversible for each trigger in each repetition. This should be the same as demanding (what we state) that each repetition of the constantMappingForRepetition is reversible for the triggers in the original list. At least this is more convenient to use for us.
   constantMapping_reversible_in_each_step : ∀ i : Nat, ∀ orig ∈ toPreCyclicityPrefix.triggers,
     (toPreCyclicityPrefix.constantMappingForRepetition.repeat_fun i).isReversible orig.fst.val.termSkeleton.toSet
@@ -612,17 +620,17 @@ structure CyclicityPrefix
 
 namespace CyclicityPrefix
 
-variable [Inhabited sig.C] {obs : ObsolescenceCondition sig.withFreshConstantsForVars} {obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability obs} {rules : RuleSet sig} {hc : HeadChoice rules.cast_withFreshConstantsForVars} {hc_consistent : hc.consistent_for_same_rule} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : (rule.body_database_trigger rule_mem).val.rule.existential_vars_for_head_disjunct (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt ≠ []}
+variable [Inhabited sig.C] {obs : ObsolescenceCondition sig.withFreshConstantsForVars} {obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability obs} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
 
 /--
 Every functional term that occurs in the triggers of the `CyclicityPrefix` can only feature constants that occur in the frontier of the initial trigger.
 This is the case since a functional term can only come from an existential rule. But by the above result, the frontier of this rule then needs to feature
 a functional term from the original trigger, which in turn features all constants from the original frontier.
 -/
-theorem func_term_in_triggers_features_constants_from_initial_frontier {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
+theorem func_term_in_triggers_features_constants_from_initial_frontier {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
     ∀ i,
     ∀ t ∈ (FiniteTriggerList.result
-      (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc).result.toSet)
+      (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet)
       (cp.triggers.take i)).terms,
     ∀ func ts arity_ok, t = .func func ts arity_ok -> rule.frontier.map .inr ⊆ t.constants := by
   intro i
@@ -630,7 +638,7 @@ theorem func_term_in_triggers_features_constants_from_initial_frontier {cp : Cyc
   | zero =>
     simp only [List.take_zero, FiniteTriggerList.result_nil, FactSet.terms_union, Set.mem_union_iff]
     intro t t_mem func ts arity_ok t_eq
-    suffices t ∈ (rule.body_database_trigger rule_mem).val.fresh_terms_for_head_disjunct (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt by
+    suffices t ∈ (rule.body_database_trigger rule_mem).val.fresh_terms_for_head_disjunct (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).val (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt by
       suffices ts = (rule.body_database_trigger rule_mem).val.mapped_frontier by
         rw [t_eq, GroundTerm.constants_func, this]
         rw [Rule.mapped_frontier_body_database_trigger, ← List.map_map, List.flatMap_map]; simp
@@ -645,7 +653,7 @@ theorem func_term_in_triggers_features_constants_from_initial_frontier {cp : Cyc
       exact GroundTerm.func_neq_const contra
     | inr t_mem =>
     simp only [FactSet.mem_terms_toSet, ChaseNodeOrigin.result, Rule.body_database_origin] at t_mem
-    rw [(rule.body_database_trigger rule_mem).val.mem_terms_mapped_head_iff _ (hc (rule.body_database_trigger rule_mem)).isLt] at t_mem
+    rw [(rule.body_database_trigger rule_mem).val.mem_terms_mapped_head_iff _ (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt] at t_mem
     cases t_mem with
     | inl t_mem => exfalso; rcases t_mem with ⟨_, _, contra⟩; rw [t_eq] at contra; exact GroundTerm.func_neq_const (Eq.symm contra)
     | inr t_mem =>
@@ -716,15 +724,19 @@ such that the constant occurs again in this functional term.
 This is used to show that applying the mapping repeatedly will therefore grow the term indefinitely.
 -/
 theorem constantMappingForRepetition_on_some_initial_frontier_constant_contains_this_contant
-    {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
+    {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
     ∃ c ∈ rule.frontier.map .inr,
     ∃ func ts arity_ok, cp.constantMappingForRepetition c = .func func ts arity_ok ∧ c ∈ (GroundTerm.func func ts arity_ok).constants := by
   rcases cp.exis_triggers_feature_function_in_frontier cp.last_trigger cp.last_trigger_mem (by
-      suffices cp.last_trigger.snd.val = (hc (rule.body_database_trigger rule_mem)).val by
+      suffices cp.last_trigger.snd.val = (hc.forRule rule_mem).val by
         simp only [cp.rule_last_trigger, this]
+        rw [Rule.existential_vars_head_disjunct_cast_withFreshConstants]
         exact rule_hc_exis
       rw [cp.adheres_to_headChoice cp.last_trigger cp.last_trigger_mem]
-      suffices cp.last_trigger.fst.val.rule = (rule.body_database_trigger rule_mem).val.rule by rw [hc_consistent this]
+      suffices cp.last_trigger.fst.val.rule = (rule.body_database_trigger rule_mem).val.rule by
+        rw [hc.consistent_for_same_rule_of_cast_withFreshConstants_rule_only this]
+        rw [← HeadChoice.forRule_eq_of_consistent_for_same_rule hc.consistent_for_same_rule_of_cast_withFreshConstants_rule_only]
+        apply HeadChoice.cast_withFreshConstants_rule_only_eq
       rw [cp.rule_last_trigger]; simp [Rule.body_database_trigger, Rule.body_database_pretrigger])
     with ⟨func, ts, arity_ok, mem_mapped_frontier⟩
   have mem_mapped_frontier' := mem_mapped_frontier -- we copy the original form of the statement because we need it at the end of the proof
@@ -743,13 +755,21 @@ theorem constantMappingForRepetition_on_some_initial_frontier_constant_contains_
     exact mem_mapped_frontier'
 
 /-- There is a term in the database origin result that keeps growing along the `constantMappingForRepetition`. -/
-theorem constantMappingForRepetition_growing {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
-    ∃ t ∈ (rule.body_database_origin rule_mem hc).result.flatMap GeneralizedAtom.terms,
+theorem constantMappingForRepetition_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+    ∃ t ∈ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.flatMap GeneralizedAtom.terms,
     ∀ n, ((cp.constantMappingForRepetition.repeat_fun n).apply_ground_term t).depth ≥ n.succ := by
   rcases List.exists_mem_of_ne_nil _ rule_hc_exis with ⟨v, v_mem⟩
-  exists (rule.body_database_trigger rule_mem).val.functional_term_for_var (hc (rule.body_database_trigger rule_mem)).val (hc (rule.body_database_trigger rule_mem)).isLt v v_mem
+  have cast_rule_mem : (rule.cast_withFreshConstants (Fresh := sig.V)) ∈ rules.cast_withFreshConstants := Set.mem_map_of_mem rule_mem
+  have v_mem : v ∈ (rule.body_database_trigger rule_mem).val.rule.existential_vars_for_head_disjunct (hc.cast_withFreshConstants_rule_only.forRule cast_rule_mem).val (hc.cast_withFreshConstants_rule_only.forRule cast_rule_mem).isLt := by
+    simp only [Rule.body_database_trigger, Rule.body_database_pretrigger]
+    suffices (hc.cast_withFreshConstants_rule_only.forRule cast_rule_mem).val = (hc.forRule rule_mem).val by
+      simp only [this]
+      rw [Rule.existential_vars_head_disjunct_cast_withFreshConstants]
+      exact v_mem
+    exact hc.cast_withFreshConstants_rule_only_eq _ _
+  exists (rule.body_database_trigger rule_mem).val.functional_term_for_var (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).val (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt v v_mem
   simp only [ChaseNodeOrigin.result, Rule.body_database_origin]
-  rw [(rule.body_database_trigger rule_mem).val.mem_terms_mapped_head_iff _ (hc (rule.body_database_trigger rule_mem)).isLt]
+  rw [(rule.body_database_trigger rule_mem).val.mem_terms_mapped_head_iff _ (hc.cast_withFreshConstants_rule_only (rule.body_database_trigger rule_mem)).isLt]
   constructor
   . apply Or.inr; apply Or.inr
     exact PreTrigger.mem_fresh_terms_of_functional_for_exis_var v_mem
@@ -790,7 +810,7 @@ theorem constantMappingForRepetition_growing {cp : CyclicityPrefix obs obs_propa
         apply List.le_max?_getD_of_mem; apply List.mem_map_of_mem; apply List.mem_map_of_mem; exact s2_mem
 
 /-- For each n, the last trigger in the n-th sequence produces a term of depth at least n + 2. -/
-theorem infiniteList_of_finiteLists_growing {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteList_of_finiteLists_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
     ∀ n, ∃ t ∈ ((cp.infiniteList_of_finiteLists.get n).toList.getLast (NonEmptyList.toList_ne_nil)).result.flatMap GeneralizedAtom.terms, t.depth ≥ n + 2 := by
   rcases cp.constantMappingForRepetition_growing with ⟨t, t_mem, t_depth_ge⟩
   intro n
@@ -815,7 +835,7 @@ theorem infiniteList_of_finiteLists_growing {cp : CyclicityPrefix obs obs_propag
   . exact t_depth_ge
 
 /-- For each n, we can find a trigger in the generated infinite list that yields a term of depth at least n. -/
-theorem infiniteTriggerList_growing {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteTriggerList_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
     ∀ n, ∃ trg ∈ cp.infiniteTriggerList, ∃ t ∈ trg.result.flatMap GeneralizedAtom.terms, t.depth ≥ n := by
   intro n; rcases cp.infiniteList_of_finiteLists_growing n with ⟨t, t_mem, t_depth_ge⟩
   exists (cp.infiniteList_of_finiteLists.get n).toList.getLast (NonEmptyList.toList_ne_nil)
@@ -831,7 +851,7 @@ theorem infiniteTriggerList_growing {cp : CyclicityPrefix obs obs_propagates unb
   . exists t; grind
 
 /-- For each number n, we can find a node in the generated chase derivation that has a term of depth at least n. -/
-theorem infiniteRegularChaseDerivationSkeleton_growing {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
     ∀ n, ∃ node ∈ cp.infiniteRegularChaseDerivationSkeleton, ∃ t ∈ node.facts.terms, t.depth ≥ n := by
   intro n; rcases cp.infiniteTriggerList_growing n with ⟨trg, trg_mem, t, t_mem, t_depth_ge⟩
   rw [InfiniteList.mem_iff] at trg_mem; rcases trg_mem with ⟨i, trg_mem⟩
@@ -850,8 +870,8 @@ theorem infiniteRegularChaseDerivationSkeleton_growing {cp : CyclicityPrefix obs
     . exact t_depth_ge
 
 /-- Every trigger in each repetition is unblockable. -/
-theorem infiniteList_of_finiteLists_unblockable {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
-    ∀ i, ∀ orig ∈ (cp.infiniteList_of_finiteLists.get i).toList, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars hc orig.fst := by
+theorem infiniteList_of_finiteLists_unblockable {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+    ∀ i, ∀ orig ∈ (cp.infiniteList_of_finiteLists.get i).toList, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars hc.cast_withFreshConstants_rule_only orig.fst := by
   intro i orig orig_mem
   simp only [PreCyclicityPrefix.infiniteList_of_finiteLists, InfiniteList.compute_get, PreCyclicityPrefix.ithRepetition, NonEmptyList.toList_from_ne_nil, List.mem_map] at orig_mem
   rcases orig_mem with ⟨orig2, orig2_mem, orig_eq⟩
@@ -861,21 +881,21 @@ theorem infiniteList_of_finiteLists_unblockable {cp : CyclicityPrefix obs obs_pr
   . apply cp.triggers_unblockable; exact orig2_mem
 
 /-- Every trigger in the `PreCyclicityPrefix.infiniteTriggerList` is unblockable. -/
-theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis} :
-    ∀ orig ∈ cp.infiniteTriggerList, RTrigger.kbUnblockable obs (rule.body_kb rules) hc orig.fst := by
+theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+    ∀ orig ∈ cp.infiniteTriggerList, RTrigger.kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only orig.fst := by
   unfold PreCyclicityPrefix.infiniteTriggerList
   intro orig orig_mem
   cases InfiniteList.mem_cons.mp orig_mem with
   | inl orig_mem => rw [orig_mem]; exact cp.body_database_trigger_unblockable
   | inr orig_mem =>
     let property : ChaseNodeOrigin rules.cast_withFreshConstantsForVars -> FactSet sig.withFreshConstantsForVars -> Prop :=
-      fun orig _ => RTrigger.kbUnblockable obs (rule.body_kb rules) hc orig.fst
+      fun orig _ => RTrigger.kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only orig.fst
     have prop_holds : ∀ n, FiniteTriggerList.trigger_property_holds property (InfiniteTriggerList.startForFiniteList cp.infiniteList_of_finiteLists ∅ n) (cp.infiniteList_of_finiteLists.get n).toList := by
       intro n
       rw [FiniteTriggerList.trigger_property_holds_iff]
       intro i lt
       simp only [property]
-      apply unblk.rsUnblockable_of_trigger_unblockable obs_propagates (hc.consistent_for_equivalent_triggers_of_consistent_for_same_rule hc_consistent)
+      apply unblk.rsUnblockable_of_trigger_unblockable obs_propagates (hc.cast_withFreshConstants_rule_only.consistent_for_equivalent_triggers_of_consistent_for_same_rule hc.consistent_for_same_rule_of_cast_withFreshConstants_rule_only)
       . apply cp.infiniteList_of_finiteLists_unblockable n; simp
       . simp [Rule.body_kb]
     have still_holds := InfiniteTriggerList.fromFiniteLists_trigger_property_preserved prop_holds
@@ -885,7 +905,7 @@ theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates
     exact still_holds
 
 /-- By repeating the `CyclicityPrefix` indefinitely, we obtain a `CyclicityBranch`. -/
-def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis) : CyclicityBranch obs (rule.body_kb rules) hc :=
+def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis) : CyclicityBranch obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only :=
   let deriv := cp.infiniteRegularChaseDerivationSkeleton
   {
     branch := deriv.branch,
@@ -931,7 +951,7 @@ def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk hc_consist
         . intro s s_mem; apply List.le_apply_maxOn_of_mem; rw [terms_eq]; exact s_mem
       exact cp.infiniteRegularChaseDerivationSkeleton_facts_finite_of_mem _ (ChaseDerivationSkeleton.mem_of_mem_suffix suffix _ (cd2.next_mem_of_mem _ (by simp [next])))
     unblockable := by
-      show ∀ node ∈ deriv, ∀ orig ∈ node.origin, (orig.fst.kbUnblockable obs (rule.body_kb rules) hc)
+      show ∀ node ∈ deriv, ∀ orig ∈ node.origin, (orig.fst.kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only)
       intro node node_mem orig orig_mem
       simp only [deriv, PreCyclicityPrefix.infiniteRegularChaseDerivationSkeleton, InfiniteTriggerList.to_regularChaseDerivationSkeleton] at node_mem
       simp only [ChaseDerivationSkeleton.mem_iff, PossiblyInfiniteList.get?_from_infiniteList, Option.some_inj] at node_mem
@@ -948,7 +968,7 @@ def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk hc_consist
   }
 
 /-- If a rule set admist a `CyclicityPrefix`, then we can also build a `CyclicityBranch` and therefore we witness that the `RuleSet.neverTerminates`. -/
-theorem neverTerminates_of_cyclicityPrefix (cp : CyclicityPrefix obs obs_propagates unblk hc_consistent rule_mem rule_hc_exis) :
+theorem neverTerminates_of_cyclicityPrefix (cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis) :
     rules.cast_withFreshConstantsForVars.neverTerminates obs (RegularChaseNode rules.cast_withFreshConstantsForVars) :=
   cp.to_cyclicityBranch.neverTerminates_of_cyclicityBranch
 
