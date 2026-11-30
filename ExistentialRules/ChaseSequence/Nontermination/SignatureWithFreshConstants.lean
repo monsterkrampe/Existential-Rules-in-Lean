@@ -50,6 +50,11 @@ def VarOrConst.cast_back_withFreshConstants : TermMapping {voc : VarOrConst (sig
 | ⟨.const (.inl c), _⟩ => .const c
 | ⟨.var v, _⟩ => var v
 
+/-- `VarOrConst.cast_withFreshConstants` is injective. -/
+theorem VarOrConst.cast_withFreshConstants_inj {voc voc2 : VarOrConst sig} :
+    (voc.cast_withFreshConstants (Fresh := Fresh)) = voc2.cast_withFreshConstants -> voc = voc2 := by
+  simp only [cast_withFreshConstants]; grind
+
 /-- When casting and casting back, we obtain the original VarOrConst. -/
 @[simp, grind =]
 theorem VarOrConst.cast_withFreshConstants_and_back_roundtrip {voc : VarOrConst sig} :
@@ -109,6 +114,19 @@ theorem FunctionFreeConjunction.length_cast_withFreshConstants {conj : FunctionF
     (conj.cast_withFreshConstants (Fresh := Fresh)).length = conj.length := by
   simp [cast_withFreshConstants, TermMapping.apply_generalized_atom_list]
 
+/-- `FunctionFreeConjunction.cast_withFreshConstants` is injective. -/
+theorem FunctionFreeConjunction.cast_withFreshConstants_inj {conj conj2 : FunctionFreeConjunction sig} :
+    (conj.cast_withFreshConstants (Fresh := Fresh)) = conj2.cast_withFreshConstants -> conj = conj2 := by
+  simp only [cast_withFreshConstants, TermMapping.apply_generalized_atom_list]
+  rw [List.map_inj_right]
+  . simp
+  intro a b
+  rw [GeneralizedAtom.mk.injEq, GeneralizedAtom.mk.injEq]
+  simp only [TermMapping.apply_generalized_atom]
+  intro ⟨pred_eq, ts_eq⟩; constructor; exact pred_eq
+  apply (List.map_inj_right _).mp ts_eq
+  intro _ _; exact VarOrConst.cast_withFreshConstants_inj
+
 /-- When casting and casting back, we obtain the original FunctionFreeConjunction. -/
 @[simp, grind =]
 theorem FunctionFreeConjunction.cast_withFreshConstants_and_back_roundtrip {conj : FunctionFreeConjunction sig} :
@@ -157,6 +175,16 @@ def Rule.cast_back_withFreshConstants {r : Rule (sig.withFreshConstants Fresh)}
 theorem Rule.length_head_cast_withFreshConstants {r : Rule sig} :
     (r.cast_withFreshConstants (Fresh := Fresh)).head.length = r.head.length := by
   simp [cast_withFreshConstants]
+
+/-- `Rule.cast_withFreshConstants` is injective. -/
+theorem Rule.cast_withFreshConstants_inj {r r2 : Rule sig} :
+    (r.cast_withFreshConstants (Fresh := Fresh)) = r2.cast_withFreshConstants -> r = r2 := by
+  simp only [cast_withFreshConstants]
+  rw [Rule.mk.injEq]
+  rw [Rule.mk.injEq]
+  rw [List.map_inj_right]
+  . intro h; constructor; exact FunctionFreeConjunction.cast_withFreshConstants_inj h.left; exact h.right
+  . intro _ _; exact FunctionFreeConjunction.cast_withFreshConstants_inj
 
 /-- When casting and casting back, we obtain the original Rule. -/
 @[simp, grind =]
@@ -262,6 +290,17 @@ def SkolemFS.cast_withFreshConstants (func : SkolemFS sig) : SkolemFS (sig.withF
 theorem SkolemFS.arity_cast_withFreshConstants {func : SkolemFS sig} : (func.cast_withFreshConstants (Fresh := Fresh)).arity = func.arity := by
   simp [cast_withFreshConstants, arity]
 
+/-- `SkolemFS.cast_withFreshConstants` is injective. -/
+theorem SkolemFS.cast_withFreshConstants_inj {func func2 : SkolemFS sig} :
+    (func.cast_withFreshConstants (Fresh := Fresh)) = func2.cast_withFreshConstants -> func = func2 := by
+  simp only [cast_withFreshConstants]
+  rw [SkolemFS.mk.injEq]
+  rw [SkolemFS.mk.injEq]
+  intro ⟨rule_eq, idx_eq, v_eq⟩
+  constructor
+  . exact Rule.cast_withFreshConstants_inj rule_eq
+  . exact ⟨idx_eq, v_eq⟩
+
 /-- Change the constant of a `PreGroundTerm` into the Sum type of `Signature.withFreshConstants`. -/
 @[expose]
 def PreGroundTerm.cast_withFreshConstants : TermMapping (PreGroundTerm sig) (PreGroundTerm (sig.withFreshConstants Fresh))
@@ -279,15 +318,98 @@ theorem PreGroundTerm.arity_ok_cast_withFreshConstants {t : PreGroundTerm sig} :
 def GroundTerm.cast_withFreshConstants : TermMapping (GroundTerm sig) (GroundTerm (sig.withFreshConstants Fresh)) :=
   fun t => ⟨t.val.cast_withFreshConstants, t.val.arity_ok_cast_withFreshConstants t.property⟩
 
+/-- Simp theorem for casting a `GroundTerm.const`. -/
+@[simp, grind =]
+theorem GroundTerm.cast_withFreshConstants_const {c : sig.C} : (GroundTerm.const c).cast_withFreshConstants (Fresh := Fresh) = .const (.inl c) := by
+  simp [cast_withFreshConstants, const, PreGroundTerm.cast_withFreshConstants]
+
+/-- Simp theorem for casting a `GroundTerm.func`. -/
+@[simp, grind =]
+theorem GroundTerm.cast_withFreshConstants_func {func : SkolemFS sig} {ts : List (GroundTerm sig)} {arity_ok : ts.length = func.arity} :
+    (GroundTerm.func func ts arity_ok).cast_withFreshConstants (Fresh := Fresh) =
+    .func func.cast_withFreshConstants (ts.map cast_withFreshConstants) (by simpa) := by
+  simp only [cast_withFreshConstants, GroundTerm.func, PreGroundTerm.cast_withFreshConstants]
+  rw [Subtype.mk.injEq, FiniteTree.inner.injEq]; constructor; rfl
+  apply List.ext_getElem
+  . simp
+  simp [cast_withFreshConstants]
+
+/-- `GroundTerm.cast_withFreshConstants` is injective. -/
+theorem GroundTerm.cast_withFreshConstants_inj {s t : GroundTerm sig} :
+    s.cast_withFreshConstants (Fresh := Fresh) = t.cast_withFreshConstants -> s = t := by
+  induction s generalizing t with
+  | const c =>
+    cases t with
+    | const d => simp
+    | func _ _ _ => intro contra; exfalso; simp only [GroundTerm.cast_withFreshConstants_const, GroundTerm.cast_withFreshConstants_func] at contra; exact GroundTerm.func_neq_const (Eq.symm contra)
+  | func func ts arity_ok ih =>
+    cases t with
+    | const d => intro contra; exfalso; simp only [GroundTerm.cast_withFreshConstants_const, GroundTerm.cast_withFreshConstants_func] at contra; exact GroundTerm.func_neq_const contra
+    | func func2 ts2 arity_ok2 =>
+      simp only [GroundTerm.cast_withFreshConstants_func]
+      rw [GroundTerm.func.injEq]; intro h
+      rw [GroundTerm.func.injEq]
+      have func_eq : func = func2 := SkolemFS.cast_withFreshConstants_inj h.left
+      constructor; exact func_eq
+      apply List.ext_getElem
+      . rw [arity_ok, arity_ok2, func_eq]
+      intro i lt lt2
+      apply ih
+      . simp
+      have h := h.right; rw [List.ext_getElem_iff] at h
+      simp only [List.getElem_map] at h
+      apply h.right i <;> grind
+
 /-- Change the constant of a `GroundSubstitution` into the Sum type of `Signature.withFreshConstants`. -/
 @[expose]
 def GroundSubstitution.cast_withFreshConstants (subs : GroundSubstitution sig) : GroundSubstitution (sig.withFreshConstants Fresh) :=
   fun v => (subs v).cast_withFreshConstants
 
+/-- Casting a substitution is the same as casting the resulting term. -/
+theorem GroundSubstitution.cast_withFreshConstants_swap_apply_var_or_const {subs : GroundSubstitution sig} :
+    subs.cast_withFreshConstants.apply_var_or_const ∘ VarOrConst.cast_withFreshConstants (Fresh := Fresh) =
+    GroundTerm.cast_withFreshConstants ∘ subs.apply_var_or_const := by
+  apply funext; intro voc; simp only [Function.comp_apply]
+  cases voc <;> simp [GroundSubstitution.cast_withFreshConstants, GroundSubstitution.apply_var_or_const, VarOrConst.cast_withFreshConstants]
+
 /-- Change the constant of a `PreTrigger` into the Sum type of `Signature.withFreshConstants`. -/
 @[expose]
 def PreTrigger.cast_withFreshConstants (trg : PreTrigger sig) : PreTrigger (sig.withFreshConstants Fresh) :=
   ⟨trg.rule.cast_withFreshConstants, trg.subs.cast_withFreshConstants⟩
+
+/-- The `PreTrigger.subs_for_mapped_head` is compatible with `cast_withFreshConstants`. -/
+theorem PreTrigger.subs_for_mapped_head_cast_withFreshConstants {trg : PreTrigger sig} :
+    ∀ i (lt : i < trg.rule.head.length),
+    (trg.cast_withFreshConstants (Fresh := Fresh)).subs_for_mapped_head i (by simpa [cast_withFreshConstants]) =
+    (trg.subs_for_mapped_head i lt).cast_withFreshConstants := by
+  intro i lt
+  apply funext; intro v
+  simp only [GroundSubstitution.cast_withFreshConstants, subs_for_mapped_head]
+  cases Decidable.em (v ∈ trg.rule.existential_vars_for_head_disjunct i lt) with
+  | inl v_mem =>
+    rw [PreTrigger.apply_to_var_or_const_of_mem_existential_vars _ _ _ _ v_mem]
+    rw [PreTrigger.apply_to_var_or_const_of_mem_existential_vars _ _ _ _ (by simp only [cast_withFreshConstants, Rule.existential_vars_head_disjunct_cast_withFreshConstants lt]; exact v_mem)]
+    simp [cast_withFreshConstants, PreTrigger.functional_term_for_var, SkolemFS.cast_withFreshConstants, PreTrigger.mapped_frontier, GroundSubstitution.cast_withFreshConstants]
+  | inr v_mem =>
+    rw [PreTrigger.apply_to_var_or_const_of_not_mem_existential_vars _ _ _ _ v_mem]
+    rw [PreTrigger.apply_to_var_or_const_of_not_mem_existential_vars _ _ _ _ (by simp only [cast_withFreshConstants, Rule.existential_vars_head_disjunct_cast_withFreshConstants lt]; exact v_mem)]
+    simp [cast_withFreshConstants, GroundSubstitution.cast_withFreshConstants]
+
+/-- The mapped_head of a casted trigger results from casting all facts. -/
+theorem PreTrigger.mapped_head_cast_withFreshConstants {trg : PreTrigger sig} :
+    (trg.cast_withFreshConstants (Fresh := Fresh)).mapped_head = trg.mapped_head.map GroundTerm.cast_withFreshConstants.apply_generalized_atom_list := by
+  apply List.ext_getElem
+  . simp [cast_withFreshConstants]
+  intro i lt lt2
+  simp only [List.getElem_map]
+  rw [← PreTrigger.apply_subs_for_mapped_head_eq _ _ (by grind)]
+  rw [subs_for_mapped_head_cast_withFreshConstants _ (by grind)]
+  suffices ((trg.cast_withFreshConstants (Fresh := Fresh)).rule.head[i]'(by grind [cast_withFreshConstants])) = VarOrConst.cast_withFreshConstants.apply_generalized_atom_list (trg.rule.head[i]'(by grind)) by
+    rw [this, ← PreTrigger.apply_subs_for_mapped_head_eq _ _ (by grind)]
+    simp only [GroundSubstitution.apply_function_free_conj]
+    rw [← TermMapping.apply_generalized_atom_list_compose', ← TermMapping.apply_generalized_atom_list_compose']
+    rw [GroundSubstitution.cast_withFreshConstants_swap_apply_var_or_const]
+  simp only [cast_withFreshConstants, Rule.cast_withFreshConstants, List.getElem_map]; rfl
 
 /-- Change the constant of a `RTrigger` into the Sum type of `Signature.withFreshConstants`. -/
 @[expose]
@@ -325,4 +447,102 @@ theorem HeadChoice.consistent_for_same_rule_of_cast_withFreshConstants_rule_only
   intro trg trg2 rule_eq
   simp only [cast_withFreshConstants_rule_only]
   congr
+
+section ObsolescenceCondition
+
+class ObsolescenceCondition.StableAcrossSignatureCast (Fresh : Type u) [DecidableEq Fresh] (obs : ObsolescenceCondition sig) where
+  cast_withFreshConstants : ObsolescenceCondition (sig.withFreshConstants Fresh)
+  stable : ∀ trg fs, obs.cond trg fs ↔
+    cast_withFreshConstants.cond trg.cast_withFreshConstants (GroundTerm.cast_withFreshConstants.apply_generalized_atom_set fs)
+
+def ObsolescenceCondition.cast_withFreshConstants (obs : ObsolescenceCondition sig) {Fresh : Type u} [DecidableEq Fresh] [StableAcrossSignatureCast Fresh obs] :
+    ObsolescenceCondition (sig.withFreshConstants Fresh) :=
+  StableAcrossSignatureCast.cast_withFreshConstants obs
+
+instance : ObsolescenceCondition.StableAcrossSignatureCast Fresh (SkolemObsolescence sig) where
+  cast_withFreshConstants := SkolemObsolescence (sig.withFreshConstants Fresh)
+  stable := by
+    intro trg fs; simp only [SkolemObsolescence]
+    simp only [PreTrigger.mapped_head_cast_withFreshConstants, List.getElem_map, ← TermMapping.apply_generalized_atom_set_toSet]
+    constructor
+    . intro ⟨i, lt, sub⟩; exists i, (by simp [PreTrigger.cast_withFreshConstants, lt]); apply TermMapping.apply_generalized_atom_set_subset_of_subset; exact sub
+    . intro ⟨i, lt, sub⟩; exists i
+      simp only [PreTrigger.cast_withFreshConstants, Rule.length_head_cast_withFreshConstants] at lt; exists lt
+      rw [GroundTerm.cast_withFreshConstants.apply_generalized_atom_set_subset_iff_subset_of_inj] at sub; exact sub
+      exact GroundTerm.cast_withFreshConstants_inj
+
+instance [Inhabited sig.C] : ObsolescenceCondition.StableAcrossSignatureCast Fresh (RestrictedObsolescence sig) where
+  cast_withFreshConstants := RestrictedObsolescence (sig.withFreshConstants Fresh)
+  stable := by
+    intro trg fs; simp only [RestrictedObsolescence, PreTrigger.satisfied, PreTrigger.satisfied_for_disj]
+    simp only [PreTrigger.cast_withFreshConstants, Rule.frontier_cast_withFreshConstants, GroundSubstitution.cast_withFreshConstants]
+    simp only [GroundSubstitution.apply_function_free_conj, Rule.cast_withFreshConstants, List.getElem_map, FunctionFreeConjunction.cast_withFreshConstants, ← TermMapping.apply_generalized_atom_set_toSet, ← TermMapping.apply_generalized_atom_set_compose']
+    constructor
+    . intro ⟨i, lt, s, frontier_eq, sub⟩
+      exists i, (by simp [lt]), s.cast_withFreshConstants; constructor
+      . intro v v_mem; simp [frontier_eq v v_mem, GroundSubstitution.cast_withFreshConstants]
+      . rw [GroundSubstitution.cast_withFreshConstants_swap_apply_var_or_const]
+        rw [TermMapping.apply_generalized_atom_set_compose']
+        apply TermMapping.apply_generalized_atom_set_subset_of_subset; exact sub
+    . intro ⟨i, lt, s, frontier_eq, sub⟩
+      exists i
+      simp only [List.length_map] at lt; exists lt
+      suffices ∃ (s' : GroundSubstitution sig), ∀ v ∈ (trg.rule.frontier ++ trg.rule.head[i].vars), s v = s'.cast_withFreshConstants v by
+        rcases this with ⟨s', s_eq⟩; exists s'; constructor
+        . intro v v_mem; exact GroundTerm.cast_withFreshConstants_inj ((s_eq v (List.mem_append_left _ v_mem)) ▸ frontier_eq v v_mem)
+        . suffices TermMapping.apply_generalized_atom_set (s.apply_var_or_const ∘ VarOrConst.cast_withFreshConstants) (List.toSet trg.rule.head[i]) =
+            TermMapping.apply_generalized_atom_set (s'.cast_withFreshConstants.apply_var_or_const ∘ VarOrConst.cast_withFreshConstants) (List.toSet trg.rule.head[i]) by
+            rw [this, GroundSubstitution.cast_withFreshConstants_swap_apply_var_or_const, TermMapping.apply_generalized_atom_set_compose'] at sub
+            rw [GroundTerm.cast_withFreshConstants.apply_generalized_atom_set_subset_iff_subset_of_inj] at sub; exact sub
+            exact GroundTerm.cast_withFreshConstants_inj
+          apply Set.ext; intro f
+          simp only [TermMapping.mem_apply_generalized_atom_set]
+          suffices ∀ a ∈ trg.rule.head[i].toSet, TermMapping.apply_generalized_atom (s.apply_var_or_const ∘ VarOrConst.cast_withFreshConstants) a = TermMapping.apply_generalized_atom (s'.cast_withFreshConstants.apply_var_or_const ∘ VarOrConst.cast_withFreshConstants) a by
+            constructor
+            . intro ⟨a, a_mem, f_eq⟩; exists a; constructor; exact a_mem; rw [f_eq, this a a_mem]
+            . intro ⟨a, a_mem, f_eq⟩; exists a; constructor; exact a_mem; rw [f_eq, this a a_mem]
+          intro a a_mem; apply TermMapping.apply_generalized_atom_congr_left
+          intro voc voc_mem; simp only [Function.comp_apply]
+          cases voc with
+          | const _ => simp [GroundSubstitution.apply_var_or_const, VarOrConst.cast_withFreshConstants]
+          | var v =>
+            have v_mem : v ∈ trg.rule.head[i].vars := by
+              rw [FunctionFreeConjunction.mem_vars]; exists a; rw [List.mem_toSet] at a_mem; constructor; exact a_mem; exact voc_mem
+            specialize s_eq v (List.mem_append_right _ v_mem)
+            simp [GroundSubstitution.cast_withFreshConstants, GroundSubstitution.apply_var_or_const, VarOrConst.cast_withFreshConstants, s_eq]
+      have choose_helper : ∀ v ∈ trg.rule.head[i].vars, ∃ t ∈ fs.terms, s v = t.cast_withFreshConstants := by
+        intro v v_mem
+        rw [FunctionFreeConjunction.mem_vars] at v_mem; rcases v_mem with ⟨a, a_mem, v_mem⟩
+        specialize sub (TermMapping.apply_generalized_atom (s.apply_var_or_const ∘ VarOrConst.cast_withFreshConstants) a) (TermMapping.apply_generalized_atom_mem_apply_generalized_atom_set _ _ _ (List.mem_toSet.mpr a_mem))
+        rw [TermMapping.mem_apply_generalized_atom_set] at sub
+        rcases sub with ⟨f, f_mem, sub⟩
+        rw [GeneralizedAtom.mk.injEq] at sub; simp only [TermMapping.apply_generalized_atom] at sub
+        have ts_eq := sub.right; rw [List.ext_getElem_iff] at ts_eq
+        have ts_eq_r := ts_eq.right
+        rcases List.getElem_of_mem v_mem with ⟨i, lt, v_mem⟩
+        specialize ts_eq_r i (by simp [lt]) (by rw [← ts_eq.left]; simp [lt])
+        simp only [List.getElem_map] at ts_eq_r
+        rw [v_mem] at ts_eq_r
+        simp only [Function.comp_apply, VarOrConst.cast_withFreshConstants, GroundSubstitution.apply_var_or_const] at ts_eq_r
+        exists f.terms[i]'(by simp only [List.length_map] at ts_eq; rw [← ts_eq.left]; exact lt)
+        constructor
+        . exists f; constructor; exact f_mem; simp
+        . exact ts_eq_r
+      let subs : GroundSubstitution sig := fun v =>
+        if v ∈ trg.rule.frontier
+        then trg.subs v
+        else if v_mem : v ∈ trg.rule.head[i].vars
+        then
+          Classical.choose (choose_helper _ v_mem)
+        else default
+      exists subs
+      intro v; rw [List.mem_append]; intro v_mem; simp only [GroundSubstitution.cast_withFreshConstants]
+      cases Decidable.em (v ∈ trg.rule.frontier) with
+      | inl v_front => simp only [subs, v_front]; exact frontier_eq _ v_front
+      | inr v_front =>
+        have v_mem : v ∈ trg.rule.head[i].vars := by cases v_mem; contradiction; assumption
+        simp only [subs, v_front, v_mem]
+        simpa using (Classical.choose_spec (choose_helper _ v_mem)).right
+
+end ObsolescenceCondition
 

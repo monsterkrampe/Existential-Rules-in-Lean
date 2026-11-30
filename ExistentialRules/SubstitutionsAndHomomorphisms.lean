@@ -92,6 +92,15 @@ theorem apply_generalized_atom_eq_self_of_id_on_terms (h : TermMapping T T) (a :
 theorem apply_generalized_atom_id (a : GeneralizedAtom P T) : apply_generalized_atom id a = a := by
   apply apply_generalized_atom_eq_self_of_id_on_terms; simp
 
+/-- `TermMapping.apply_generalized_atom` is injective if the underlying mapping is. -/
+theorem apply_generalized_atom_inj_of_inj {h : TermMapping S T} (inj : ∀ {s t}, h s = h t -> s = t) :
+    ∀ {a b : GeneralizedAtom P S}, h.apply_generalized_atom a = h.apply_generalized_atom b -> a = b := by
+  intro f f'; rw [GeneralizedAtom.mk.injEq]; simp only [TermMapping.apply_generalized_atom]
+  intro ⟨pred_eq, ts_eq⟩
+  rw [GeneralizedAtom.mk.injEq]; constructor; exact pred_eq
+  apply (List.map_inj_right _).mp ts_eq
+  apply inj
+
 /-- Unfold the defintiion of apply_generalized_atom_list for membership. -/
 @[simp, grind =]
 theorem mem_apply_generalized_atom_list {h : TermMapping S T} {l : List (GeneralizedAtom P S)} {a : GeneralizedAtom P T} :
@@ -162,6 +171,19 @@ theorem apply_generalized_atom_set_subset_of_subset (h : TermMapping S T) (as bs
   intro a a_mem
   simp only [apply_generalized_atom_set, Set.mem_map] at a_mem
   grind
+
+/-- Applying the same `TermMapping` to two sets of atoms retains their subset relation both ways if the mapping is injective. -/
+theorem apply_generalized_atom_set_subset_iff_subset_of_inj {h : TermMapping S T} {as bs : Set (GeneralizedAtom P S)}
+    (inj : ∀ {s t}, h s = h t -> s = t) :
+    h.apply_generalized_atom_set as ⊆ h.apply_generalized_atom_set bs ↔ as ⊆ bs:= by
+  constructor
+  . intro sub a a_mem
+    specialize sub (h.apply_generalized_atom a) (TermMapping.apply_generalized_atom_mem_apply_generalized_atom_set _ _ _ a_mem)
+    rw [TermMapping.mem_apply_generalized_atom_set] at sub; rcases sub with ⟨b, b_mem, a_eq⟩
+    suffices a = b by rw [this]; exact b_mem
+    apply h.apply_generalized_atom_inj_of_inj inj
+    exact a_eq
+  . exact h.apply_generalized_atom_set_subset_of_subset as bs
 
 /-- When mapping a set of atoms that results from the list, we can instead map on the list and then convert to the set. -/
 theorem apply_generalized_atom_set_toSet {g : TermMapping S T} :
