@@ -159,13 +159,14 @@ We split this mainly to add some auxiliary definitions that we can use to expres
 structure PreCyclicityPrefix
     -- TODO: UP NEXT. Try to use "sig" as much as possible without casting. Try to instead define transformations for e.g. ObsolescenceCondition and HeadChoice to the new Signature. This would be done with respect to the very general `Signature.withFreshConstants` cast and live directly in `SignatureWithFreshConstants.lean`. We will need similar transformations for the RepeatableUnblockability (if I'm not mistaken) and doing the change here will be a good exercise to prepare this.
     [Inhabited sig.C]
-    (obs : ObsolescenceCondition sig.withFreshConstantsForVars)
+    (obs : ObsolescenceCondition sig)
+    [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs]
     {rules : RuleSet sig}
     {hc : HeadChoice rules}
     {rule : Rule sig}
     (rule_mem : rule ∈ rules)
     (rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []) where
-  body_database_trigger_unblockable : (rule.body_database_trigger rule_mem).kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only
+  body_database_trigger_unblockable : (rule.body_database_trigger rule_mem).kbUnblockable obs.cast_withFreshConstants (rule.body_kb rules) hc.cast_withFreshConstants_rule_only
   -- this list does not include the initial database trigger
   triggers : FiniteTriggerList rules.cast_withFreshConstantsForVars
   -- the first conditions are also found in the `CyclicityDerivation`; `growing` and `unblockable` are missing though
@@ -176,7 +177,7 @@ structure PreCyclicityPrefix
 
 namespace PreCyclicityPrefix
 
-variable [Inhabited sig.C] {obs : ObsolescenceCondition sig.withFreshConstantsForVars} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
+variable [Inhabited sig.C] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs] {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
 
 /-- The triggers are not empty. -/
 theorem triggers_ne_nil {cp : PreCyclicityPrefix obs rule_mem rule_hc_exis} : cp.triggers ≠ [] := by
@@ -601,9 +602,11 @@ end PreCyclicityPrefix
 /-- The actual `CyclicityPrefix` definition based on `PreCyclicityPrefix` with extra conditions. -/
 structure CyclicityPrefix
     [Inhabited sig.C]
-    (obs : ObsolescenceCondition sig.withFreshConstantsForVars)
-    (obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs)
-    (unblk : RepeatableUnblockability obs)
+    (obs : ObsolescenceCondition sig)
+    [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs]
+    -- TODO: This is still bad. It is not easy (more like impossible) to show that the propagates_under_term_mapping_of_no_fresh_term_occurs property is remains true after casting. However, maybe this conditions needs to change a bit anyway?
+    (obs_propagates : (obs.cast_withFreshConstants (Fresh := sig.V)).propagates_under_term_mapping_of_no_fresh_term_occurs)
+    (unblk : RepeatableUnblockability (obs.cast_withFreshConstants (Fresh := sig.V)))
     {rules : RuleSet sig}
     {hc : HeadChoice rules}
     {rule : Rule sig}
@@ -620,7 +623,7 @@ structure CyclicityPrefix
 
 namespace CyclicityPrefix
 
-variable [Inhabited sig.C] {obs : ObsolescenceCondition sig.withFreshConstantsForVars} {obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability obs} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
+variable [Inhabited sig.C] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs] {obs_propagates : (obs.cast_withFreshConstants (Fresh := sig.V)).propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability (obs.cast_withFreshConstants (Fresh := sig.V))} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
 
 /--
 Every functional term that occurs in the triggers of the `CyclicityPrefix` can only feature constants that occur in the frontier of the initial trigger.
@@ -882,14 +885,14 @@ theorem infiniteList_of_finiteLists_unblockable {cp : CyclicityPrefix obs obs_pr
 
 /-- Every trigger in the `PreCyclicityPrefix.infiniteTriggerList` is unblockable. -/
 theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
-    ∀ orig ∈ cp.infiniteTriggerList, RTrigger.kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only orig.fst := by
+    ∀ orig ∈ cp.infiniteTriggerList, RTrigger.kbUnblockable obs.cast_withFreshConstants (rule.body_kb rules) hc.cast_withFreshConstants_rule_only orig.fst := by
   unfold PreCyclicityPrefix.infiniteTriggerList
   intro orig orig_mem
   cases InfiniteList.mem_cons.mp orig_mem with
   | inl orig_mem => rw [orig_mem]; exact cp.body_database_trigger_unblockable
   | inr orig_mem =>
     let property : ChaseNodeOrigin rules.cast_withFreshConstantsForVars -> FactSet sig.withFreshConstantsForVars -> Prop :=
-      fun orig _ => RTrigger.kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only orig.fst
+      fun orig _ => RTrigger.kbUnblockable obs.cast_withFreshConstants (rule.body_kb rules) hc.cast_withFreshConstants_rule_only orig.fst
     have prop_holds : ∀ n, FiniteTriggerList.trigger_property_holds property (InfiniteTriggerList.startForFiniteList cp.infiniteList_of_finiteLists ∅ n) (cp.infiniteList_of_finiteLists.get n).toList := by
       intro n
       rw [FiniteTriggerList.trigger_property_holds_iff]
@@ -905,7 +908,8 @@ theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates
     exact still_holds
 
 /-- By repeating the `CyclicityPrefix` indefinitely, we obtain a `CyclicityBranch`. -/
-def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis) : CyclicityBranch obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only :=
+def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis) :
+    CyclicityBranch obs.cast_withFreshConstants (rule.body_kb rules) hc.cast_withFreshConstants_rule_only :=
   let deriv := cp.infiniteRegularChaseDerivationSkeleton
   {
     branch := deriv.branch,
@@ -951,7 +955,7 @@ def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rule_mem r
         . intro s s_mem; apply List.le_apply_maxOn_of_mem; rw [terms_eq]; exact s_mem
       exact cp.infiniteRegularChaseDerivationSkeleton_facts_finite_of_mem _ (ChaseDerivationSkeleton.mem_of_mem_suffix suffix _ (cd2.next_mem_of_mem _ (by simp [next])))
     unblockable := by
-      show ∀ node ∈ deriv, ∀ orig ∈ node.origin, (orig.fst.kbUnblockable obs (rule.body_kb rules) hc.cast_withFreshConstants_rule_only)
+      show ∀ node ∈ deriv, ∀ orig ∈ node.origin, (orig.fst.kbUnblockable obs.cast_withFreshConstants (rule.body_kb rules) hc.cast_withFreshConstants_rule_only)
       intro node node_mem orig orig_mem
       simp only [deriv, PreCyclicityPrefix.infiniteRegularChaseDerivationSkeleton, InfiniteTriggerList.to_regularChaseDerivationSkeleton] at node_mem
       simp only [ChaseDerivationSkeleton.mem_iff, PossiblyInfiniteList.get?_from_infiniteList, Option.some_inj] at node_mem
@@ -969,7 +973,7 @@ def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rule_mem r
 
 /-- If a rule set admist a `CyclicityPrefix`, then we can also build a `CyclicityBranch` and therefore we witness that the `RuleSet.neverTerminates`. -/
 theorem neverTerminates_of_cyclicityPrefix (cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis) :
-    rules.cast_withFreshConstantsForVars.neverTerminates obs (RegularChaseNode rules.cast_withFreshConstantsForVars) :=
+    rules.cast_withFreshConstantsForVars.neverTerminates obs.cast_withFreshConstants (RegularChaseNode rules.cast_withFreshConstantsForVars) :=
   cp.to_cyclicityBranch.neverTerminates_of_cyclicityBranch
 
 end CyclicityPrefix
