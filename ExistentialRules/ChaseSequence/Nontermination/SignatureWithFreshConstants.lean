@@ -143,7 +143,19 @@ theorem FunctionFreeConjunction.cast_withFreshConstants_and_back_roundtrip {conj
     intro j lt3 lt4
     simp [TermMapping.apply_generalized_atom]
 
-/-- Then applying `cast_withFreshConstants` to a conjunction, the variables remain unchanged. -/
+/-- When applying `cast_withFreshConstants` to a conjunction, the constants remain unchanged apart from wrapping them into the left Sum constructor. -/
+@[simp, grind =]
+theorem FunctionFreeConjunction.consts_cast_withFreshConstants {conj : FunctionFreeConjunction sig} :
+    FunctionFreeConjunction.consts (conj.cast_withFreshConstants (Fresh := Fresh)) = conj.consts.map .inl := by
+  simp only [consts, cast_withFreshConstants, TermMapping.apply_generalized_atom_list]
+  rw [List.map_flatMap, List.flatMap_map]
+  congr
+  apply funext
+  intro a
+  simp [FunctionFreeAtom.constants, TermMapping.apply_generalized_atom]
+
+/-- When applying `cast_withFreshConstants` to a conjunction, the variables remain unchanged. -/
+@[simp, grind =]
 theorem FunctionFreeConjunction.vars_cast_withFreshConstants {conj : FunctionFreeConjunction sig} :
     FunctionFreeConjunction.vars (conj.cast_withFreshConstants (Fresh := Fresh)) = conj.vars := by
   simp only [cast_withFreshConstants, FunctionFreeConjunction.vars, TermMapping.apply_generalized_atom_list]
@@ -199,18 +211,20 @@ theorem Rule.cast_withFreshConstants_and_back_roundtrip {r : Rule sig} :
     simp [cast_withFreshConstants]
 
 /-- The constants of the cast rule are exactly the constants of the original rule (mapped to the left part of the sum type). -/
+@[simp, grind =]
 theorem Rule.constants_cast_withFreshConstants {r : Rule sig} :
     (r.cast_withFreshConstants (Fresh := Fresh)).constants = r.constants.map .inl := by
   simp only [Rule.constants, cast_withFreshConstants]
   rw [List.map_append, List.map_flatMap, List.flatMap_map]
-  suffices ∀ conj : FunctionFreeConjunction sig, FunctionFreeConjunction.consts conj.cast_withFreshConstants = conj.consts.map .inl by rw [this]; simp [this]
-  intro conj
-  simp only [FunctionFreeConjunction.consts, FunctionFreeConjunction.cast_withFreshConstants, TermMapping.apply_generalized_atom_list]
+  simp [FunctionFreeConjunction.consts_cast_withFreshConstants]
+
+/-- The head_constants of the cast rule are exactly the head_constants of the original rule (mapped to the left part of the sum type). -/
+@[simp, grind =]
+theorem Rule.head_constants_cast_withFreshConstants {r : Rule sig} :
+    (r.cast_withFreshConstants (Fresh := Fresh)).head_constants = r.head_constants.map .inl := by
+  simp only [Rule.head_constants, cast_withFreshConstants]
   rw [List.map_flatMap, List.flatMap_map]
-  congr
-  apply funext
-  intro a
-  simp [FunctionFreeAtom.constants, TermMapping.apply_generalized_atom]
+  simp [FunctionFreeConjunction.consts_cast_withFreshConstants]
 
 /-- When calling `Rule.cast_withFreshConstants`, the variables in each head disjunct remain untouched. -/
 theorem Rule.vars_head_disjunct_cast_withFreshConstants {r : Rule sig} :
@@ -377,10 +391,30 @@ theorem GroundSubstitution.cast_withFreshConstants_swap_apply_var_or_const {subs
 def PreTrigger.cast_withFreshConstants (trg : PreTrigger sig) : PreTrigger (sig.withFreshConstants Fresh) :=
   ⟨trg.rule.cast_withFreshConstants, trg.subs.cast_withFreshConstants⟩
 
+/-- The rule of a casted trigger is the casted rule of the original trigger. -/
+@[simp, grind =]
+theorem PreTrigger.rule_cast_withFreshConstants {trg : PreTrigger sig} :
+    (trg.cast_withFreshConstants (Fresh := Fresh)).rule = trg.rule.cast_withFreshConstants := by
+  simp [cast_withFreshConstants]
+
+/-- The mapped_frontier of a casted trigger results from casting all terms in the original mapped_frontier. -/
+@[simp, grind =]
+theorem PreTrigger.mapped_frontier_cast_withFreshConstants {trg : PreTrigger sig} :
+    (trg.cast_withFreshConstants (Fresh := Fresh)).mapped_frontier = trg.mapped_frontier.map GroundTerm.cast_withFreshConstants := by
+  simp [cast_withFreshConstants, mapped_frontier, GroundSubstitution.cast_withFreshConstants]
+
+/-- The functional terms of a casted trigger results from casting all functional terms in the original trigger. -/
+theorem PreTrigger.functional_term_for_var_cast_withFreshConstants {trg : PreTrigger sig} :
+    ∀ i (lt : i < trg.rule.head.length) v (v_mem : v ∈ trg.rule.existential_vars_for_head_disjunct i lt),
+    (trg.cast_withFreshConstants (Fresh := Fresh)).functional_term_for_var i (by simp [lt]) v (by simpa [Rule.existential_vars_head_disjunct_cast_withFreshConstants lt] using v_mem) =
+    (trg.functional_term_for_var i lt v v_mem).cast_withFreshConstants := by
+  intro i lt v v_mem
+  simp [PreTrigger.functional_term_for_var, SkolemFS.cast_withFreshConstants]
+
 /-- The `PreTrigger.subs_for_mapped_head` is compatible with `cast_withFreshConstants`. -/
 theorem PreTrigger.subs_for_mapped_head_cast_withFreshConstants {trg : PreTrigger sig} :
     ∀ i (lt : i < trg.rule.head.length),
-    (trg.cast_withFreshConstants (Fresh := Fresh)).subs_for_mapped_head i (by simpa [cast_withFreshConstants]) =
+    (trg.cast_withFreshConstants (Fresh := Fresh)).subs_for_mapped_head i (by simpa) =
     (trg.subs_for_mapped_head i lt).cast_withFreshConstants := by
   intro i lt
   apply funext; intro v
@@ -388,28 +422,50 @@ theorem PreTrigger.subs_for_mapped_head_cast_withFreshConstants {trg : PreTrigge
   cases Decidable.em (v ∈ trg.rule.existential_vars_for_head_disjunct i lt) with
   | inl v_mem =>
     rw [PreTrigger.apply_to_var_or_const_of_mem_existential_vars _ _ _ _ v_mem]
-    rw [PreTrigger.apply_to_var_or_const_of_mem_existential_vars _ _ _ _ (by simp only [cast_withFreshConstants, Rule.existential_vars_head_disjunct_cast_withFreshConstants lt]; exact v_mem)]
-    simp [cast_withFreshConstants, PreTrigger.functional_term_for_var, SkolemFS.cast_withFreshConstants, PreTrigger.mapped_frontier, GroundSubstitution.cast_withFreshConstants]
+    rw [PreTrigger.apply_to_var_or_const_of_mem_existential_vars _ _ _ _ (by simp only [rule_cast_withFreshConstants, Rule.existential_vars_head_disjunct_cast_withFreshConstants lt]; exact v_mem)]
+    rw [functional_term_for_var_cast_withFreshConstants]
   | inr v_mem =>
     rw [PreTrigger.apply_to_var_or_const_of_not_mem_existential_vars _ _ _ _ v_mem]
-    rw [PreTrigger.apply_to_var_or_const_of_not_mem_existential_vars _ _ _ _ (by simp only [cast_withFreshConstants, Rule.existential_vars_head_disjunct_cast_withFreshConstants lt]; exact v_mem)]
+    rw [PreTrigger.apply_to_var_or_const_of_not_mem_existential_vars _ _ _ _ (by simp only [rule_cast_withFreshConstants, Rule.existential_vars_head_disjunct_cast_withFreshConstants lt]; exact v_mem)]
     simp [cast_withFreshConstants, GroundSubstitution.cast_withFreshConstants]
 
 /-- The mapped_head of a casted trigger results from casting all facts. -/
 theorem PreTrigger.mapped_head_cast_withFreshConstants {trg : PreTrigger sig} :
     (trg.cast_withFreshConstants (Fresh := Fresh)).mapped_head = trg.mapped_head.map GroundTerm.cast_withFreshConstants.apply_generalized_atom_list := by
   apply List.ext_getElem
-  . simp [cast_withFreshConstants]
+  . simp
   intro i lt lt2
   simp only [List.getElem_map]
   rw [← PreTrigger.apply_subs_for_mapped_head_eq _ _ (by grind)]
   rw [subs_for_mapped_head_cast_withFreshConstants _ (by grind)]
-  suffices ((trg.cast_withFreshConstants (Fresh := Fresh)).rule.head[i]'(by grind [cast_withFreshConstants])) = VarOrConst.cast_withFreshConstants.apply_generalized_atom_list (trg.rule.head[i]'(by grind)) by
+  suffices ((trg.cast_withFreshConstants (Fresh := Fresh)).rule.head[i]'(by grind)) = VarOrConst.cast_withFreshConstants.apply_generalized_atom_list (trg.rule.head[i]'(by grind)) by
     rw [this, ← PreTrigger.apply_subs_for_mapped_head_eq _ _ (by grind)]
     simp only [GroundSubstitution.apply_function_free_conj]
     rw [← TermMapping.apply_generalized_atom_list_compose', ← TermMapping.apply_generalized_atom_list_compose']
     rw [GroundSubstitution.cast_withFreshConstants_swap_apply_var_or_const]
-  simp only [cast_withFreshConstants, Rule.cast_withFreshConstants, List.getElem_map]; rfl
+  simp only [rule_cast_withFreshConstants, Rule.cast_withFreshConstants, List.getElem_map]; rfl
+
+/-- The fresh terms of a casted trigger results from casting all fresh terms in the original trigger. -/
+theorem PreTrigger.fresh_terms_for_head_disjunct_cast_withFreshConstants {trg : PreTrigger sig} :
+    ∀ i (lt : i < trg.rule.head.length),
+    (trg.cast_withFreshConstants (Fresh := Fresh)).fresh_terms_for_head_disjunct i (by simp [lt]) =
+    (trg.fresh_terms_for_head_disjunct i lt).map GroundTerm.cast_withFreshConstants := by
+  intro i lt
+  simp only [fresh_terms_for_head_disjunct, List.map_attach_eq_pmap, List.map_pmap]
+  simp only [rule_cast_withFreshConstants, Rule.existential_vars_head_disjunct_cast_withFreshConstants lt]
+  apply List.pmap_congr_left
+  intro _ _ _ _
+  rw [functional_term_for_var_cast_withFreshConstants]
+
+/-- Two cast triggers are equiv iff they are equiv before the cast. -/
+@[simp, grind =]
+theorem PreTrigger.equiv_cast_withFreshConstants {trg trg2 : PreTrigger sig} :
+    (trg.cast_withFreshConstants (Fresh := Fresh)).equiv trg2.cast_withFreshConstants ↔ trg.equiv trg2 := by
+  simp only [PreTrigger.equiv_iff_rule_eq_and_mapped_frontier_eq, PreTrigger.mapped_frontier_cast_withFreshConstants, PreTrigger.rule_cast_withFreshConstants]
+  suffices trg.rule.cast_withFreshConstants (Fresh := Fresh) = trg2.rule.cast_withFreshConstants ↔ trg.rule = trg2.rule by
+    rw [List.map_inj_right, this]
+    apply GroundTerm.cast_withFreshConstants_inj
+  constructor; exact Rule.cast_withFreshConstants_inj; intro h; rw [h]
 
 /-- Change the constant of a `RTrigger` into the Sum type of `Signature.withFreshConstants`. -/
 @[expose]
@@ -455,6 +511,7 @@ class ObsolescenceCondition.StableAcrossSignatureCast (Fresh : Type u) [Decidabl
   stable : ∀ trg fs, obs.cond trg fs ↔
     cast_withFreshConstants.cond trg.cast_withFreshConstants (GroundTerm.cast_withFreshConstants.apply_generalized_atom_set fs)
 
+@[expose]
 def ObsolescenceCondition.cast_withFreshConstants (obs : ObsolescenceCondition sig) {Fresh : Type u} [DecidableEq Fresh] [StableAcrossSignatureCast Fresh obs] :
     ObsolescenceCondition (sig.withFreshConstants Fresh) :=
   StableAcrossSignatureCast.cast_withFreshConstants obs
@@ -465,9 +522,9 @@ instance : ObsolescenceCondition.StableAcrossSignatureCast Fresh (SkolemObsolesc
     intro trg fs; simp only [SkolemObsolescence]
     simp only [PreTrigger.mapped_head_cast_withFreshConstants, List.getElem_map, ← TermMapping.apply_generalized_atom_set_toSet]
     constructor
-    . intro ⟨i, lt, sub⟩; exists i, (by simp [PreTrigger.cast_withFreshConstants, lt]); apply TermMapping.apply_generalized_atom_set_subset_of_subset; exact sub
+    . intro ⟨i, lt, sub⟩; exists i, (by simp [lt]); apply TermMapping.apply_generalized_atom_set_subset_of_subset; exact sub
     . intro ⟨i, lt, sub⟩; exists i
-      simp only [PreTrigger.cast_withFreshConstants, Rule.length_head_cast_withFreshConstants] at lt; exists lt
+      simp only [PreTrigger.rule_cast_withFreshConstants, Rule.length_head_cast_withFreshConstants] at lt; exists lt
       rw [GroundTerm.cast_withFreshConstants.apply_generalized_atom_set_subset_iff_subset_of_inj] at sub; exact sub
       exact GroundTerm.cast_withFreshConstants_inj
 

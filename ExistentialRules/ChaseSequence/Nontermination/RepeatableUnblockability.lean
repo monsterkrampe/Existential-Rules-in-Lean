@@ -24,25 +24,27 @@ public section
 variable {sig : Signature} [DecidableEq sig.P] [DecidableEq sig.C] [DecidableEq sig.V]
 
 /-- This is the function signature that our specific unblockability overapproximations will follow. -/
-abbrev OverapproximationFunction (_ : ObsolescenceCondition sig) :=
-  (rs : RuleSet sig) -> HeadChoice rs -> RTrigger rs -> FactSet sig
+abbrev OverapproximationFunction
+  (Fresh : Type u) [DecidableEq Fresh]
+  (obs : ObsolescenceCondition sig) [ObsolescenceCondition.StableAcrossSignatureCast Fresh obs] :=
+  (rs : RuleSet sig) -> HeadChoice rs -> RTrigger rs -> FactSet (sig.withFreshConstants Fresh)
 
 namespace OverapproximationFunction
 
-variable {obs : ObsolescenceCondition sig}
+variable {Fresh : Type u} [DecidableEq Fresh] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast Fresh obs]
 
 /-- A trigger is unblockable with respect to a specific overapproximation function
 if it is deterministic Datalog or if it is not obsolete for the overapproxmiation. -/
-def trigger_unblockable (overapprox : OverapproximationFunction obs) (rs : RuleSet sig)
-    (hc : HeadChoice rs) (trg : RTrigger rs) : Prop :=
-  (trg.val.rule.isDatalog ∧ trg.val.rule.isDeterministic) ∨ ¬ obs.cond trg.val (overapprox rs hc trg)
+def trigger_unblockable (overapprox : OverapproximationFunction Fresh obs)
+    (rs : RuleSet sig) (hc : HeadChoice rs) (trg : RTrigger rs) : Prop :=
+  (trg.val.rule.isDatalog ∧ trg.val.rule.isDeterministic) ∨ ¬ obs.cast_withFreshConstants.cond trg.val.cast_withFreshConstants (overapprox rs hc trg)
 
 /-- This rather involved condition makes sure that a trigger can be repeated in the sense that applying a reversible constant mapping after
 the substitution yields a trigger that is unblockable, given that the original trigger was also unblockable.
 This is the condition proven in Lemma 4 in the [RPC] paper. -/
 @[expose]
-def trigger_repeatable [Inhabited sig.C] (overapprox : OverapproximationFunction obs) (rs : RuleSet sig)
-    (hc : HeadChoice rs) (trg : RTrigger rs) : Prop :=
+def trigger_repeatable [Inhabited sig.C] (overapprox : OverapproximationFunction Fresh obs)
+    (rs : RuleSet sig) (hc : HeadChoice rs) (trg : RTrigger rs) : Prop :=
   ∀ (g : ConstantMapping sig), g.isReversible trg.val.termSkeleton.toSet ->
     (overapprox.trigger_unblockable rs hc trg) ->
     (overapprox.trigger_unblockable rs hc (trg.extend_with_groundTermMapping g.apply_ground_term))
@@ -50,19 +52,21 @@ def trigger_repeatable [Inhabited sig.C] (overapprox : OverapproximationFunction
 end OverapproximationFunction
 
 /-- A `RepeatableUnblockability` condition is an overapproximation function for that we know that the function result adheres to `is_rpc_overapproximation` and for that the `trigger_unblockable` property holds for each trigger. -/
-structure RepeatableUnblockability [Inhabited sig.C] (obs : ObsolescenceCondition sig) where
-  overapprox : OverapproximationFunction obs
+structure RepeatableUnblockability [Inhabited sig.C]
+    (Fresh : Type u) [DecidableEq Fresh]
+    (obs : ObsolescenceCondition sig) [ObsolescenceCondition.StableAcrossSignatureCast Fresh obs] where
+  overapprox : OverapproximationFunction Fresh obs
   rpc_overapprox : ∀ rs hc (trg : RTrigger rs), (overapprox rs hc trg).is_rpc_overapproximation obs rs hc trg
   repeatable : ∀ rs hc (trg : RTrigger rs), overapprox.trigger_repeatable rs hc trg
 
 namespace RepeatableUnblockability
 
-variable [Inhabited sig.C] {obs : ObsolescenceCondition sig}
+variable [Inhabited sig.C] {Fresh : Type u} [DecidableEq Fresh] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast Fresh obs]
 
 /-- We lift the `OverapproximationFunction.trigger_unblockable` property to `RepeatableUnblockability` in the obvious way. -/
 @[expose]
-def trigger_unblockable (unblk : RepeatableUnblockability obs) (rs : RuleSet sig)
-    (hc : HeadChoice rs) (trg : RTrigger rs) : Prop :=
+def trigger_unblockable (unblk : RepeatableUnblockability Fresh obs)
+    (rs : RuleSet sig) (hc : HeadChoice rs) (trg : RTrigger rs) : Prop :=
   unblk.overapprox.trigger_unblockable rs hc trg
 
 /--
@@ -71,8 +75,8 @@ This is due to the `RepeatableUnblockability.rpc_overapprox` condition and
 follows mainly from `RTrigger.rsUnblockable_of_equiv_trigger_not_obsolete_for_overapproximation`.
 -/
 theorem rsUnblockable_of_equiv_of_trigger_unblockable
-    (obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs)
-    {unblk : RepeatableUnblockability obs}
+    (obs_propagates : (obs.cast_withFreshConstants (Fresh := Fresh)).propagates_under_term_mapping_of_no_fresh_term_occurs)
+    {unblk : RepeatableUnblockability Fresh obs}
     {rs : RuleSet sig} {hc : HeadChoice rs}
     (hc_consistent : hc.consistent_for_equivalent_triggers)
     (trg : RTrigger rs) :
@@ -89,8 +93,8 @@ theorem rsUnblockable_of_equiv_of_trigger_unblockable
 As a special case of the above theorem, we obtain that `RepeatableUnblockability.trigger_unblockable` implies `Trigger.rsUnblockable` for the same trigger.
 -/
 theorem rsUnblockable_of_trigger_unblockable
-    (obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs)
-    {unblk : RepeatableUnblockability obs}
+    (obs_propagates : (obs.cast_withFreshConstants (Fresh := Fresh)).propagates_under_term_mapping_of_no_fresh_term_occurs)
+    {unblk : RepeatableUnblockability Fresh obs}
     {rs : RuleSet sig} {hc : HeadChoice rs}
     (hc_consistent : hc.consistent_for_equivalent_triggers)
     (trg : RTrigger rs) :
@@ -107,7 +111,7 @@ the contraposition of `rsUnblockable_of_trigger_unblockable`.
 -/
 -- TODO: Again, a similar result should also hold for general ObsolescenceConditions but this requires further machinery. See note on Trigger.not_rsUnblockable_of_hc_exis_of_frontier_only_constants.
 theorem not_unblockable_of_hc_exis_of_frontier_only_constants
-    {unblk : RepeatableUnblockability (RestrictedObsolescence sig)}
+    {unblk : RepeatableUnblockability Fresh (RestrictedObsolescence sig)}
     {rs : RuleSet sig} {hc : HeadChoice rs}
     (rs_finite : rs.finite)
     (hc_consistent : hc.consistent_for_equivalent_triggers)

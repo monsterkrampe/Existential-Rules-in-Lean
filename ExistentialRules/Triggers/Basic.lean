@@ -620,11 +620,18 @@ theorem mapped_frontier_eq_of_equiv {trg1 trg2 : PreTrigger sig} (equiv : trg1.e
   exact equiv.right
 
 /-- Two triggers with same rule and same mapped_frontier are equivalent. -/
-theorem equiv_of_rule_eq_of_mapped_frontier_equiv {trg1 trg2 : PreTrigger sig}
+theorem equiv_of_rule_eq_of_mapped_frontier_eq {trg1 trg2 : PreTrigger sig}
     (rule_eq : trg1.rule = trg2.rule) (mapped_front_eq : trg1.mapped_frontier = trg2.mapped_frontier) : trg1.equiv trg2 := by
   constructor; exact rule_eq
   unfold mapped_frontier at mapped_front_eq; rw [← rule_eq, List.map_inj_left] at mapped_front_eq
   exact mapped_front_eq
+
+/-- Two triggers with same rule and same mapped_frontier are equivalent. -/
+theorem equiv_iff_rule_eq_and_mapped_frontier_eq {trg1 trg2 : PreTrigger sig} :
+    trg1.equiv trg2 ↔ (trg1.rule = trg2.rule ∧ trg1.mapped_frontier = trg2.mapped_frontier) := by
+  constructor
+  . intro equiv; constructor; exact equiv.left; exact mapped_frontier_eq_of_equiv equiv
+  . intro h; exact equiv_of_rule_eq_of_mapped_frontier_eq h.left h.right
 
 /-- We consider two trigger to be strongly equivalent if they share the same rule and their substitutions agree not only on the frontier variables but on all body variables. -/
 @[expose]
@@ -763,7 +770,7 @@ theorem equiv_of_term_mem_fresh_terms_for_head_disjunct
   rw [GroundTerm.func.injEq, SkolemFS.mk.injEq] at t_eq
   have rules_eq : trg1.rule = trg2.rule := t_eq.left.left
   constructor
-  . exact equiv_of_rule_eq_of_mapped_frontier_equiv rules_eq t_eq.right
+  . exact equiv_of_rule_eq_of_mapped_frontier_eq rules_eq t_eq.right
   . exact t_eq.left.right.left
 
 /-- We can build a trigger from a trigger and a GroundTermMapping by applying the mapping after the substitution. -/
