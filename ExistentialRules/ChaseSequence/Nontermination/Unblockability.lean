@@ -6,7 +6,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 module
 
 import ExistentialRules.ChaseSequence.CriticalInstance
-public import ExistentialRules.ChaseSequence.HeadChoice
+public import ExistentialRules.ChaseSequence.Nontermination.SignatureWithFreshConstants
 
 open CustomBasicDatastructures
 
@@ -81,6 +81,10 @@ theorem SkolemObsolescence.propagates_under_term_mapping_of_no_fresh_term_occurs
           rw [List.mem_map]; exists .var v; constructor; exact voc_mem
           rw [trg.apply_to_var_or_const_of_mem_existential_vars _ _ _ contra]
 
+theorem SkolemObsolescence.propagates_under_term_mapping_of_no_fresh_term_occurs.across_cast {Fresh : Type u} [DecidableEq Fresh] :
+    ((SkolemObsolescence sig).cast_withFreshConstants (Fresh := Fresh)).propagates_under_term_mapping_of_no_fresh_term_occurs := by
+  intro _; apply propagates_under_term_mapping_of_no_fresh_term_occurs
+
 theorem RestrictedObsolescence.propagates_under_term_mapping_of_no_fresh_term_occurs :
     (RestrictedObsolescence sig).propagates_under_term_mapping_of_no_fresh_term_occurs := by
   intro trg fs h _ id_const cond -- no_fresh_term_occurs is only needed for SkolemObsolescence
@@ -98,6 +102,10 @@ theorem RestrictedObsolescence.propagates_under_term_mapping_of_no_fresh_term_oc
       exact cond
     . intro d d_mem; apply id_const
       simp only [Rule.head_constants, List.mem_flatMap]; exists trg.rule.head[i]; constructor; exact List.getElem_mem _; exact d_mem
+
+theorem RestrictedObsolescence.propagates_under_term_mapping_of_no_fresh_term_occurs.across_cast [Inhabited sig.C] {Fresh : Type u} [DecidableEq Fresh] :
+    ((RestrictedObsolescence sig).cast_withFreshConstants (Fresh := Fresh)).propagates_under_term_mapping_of_no_fresh_term_occurs := by
+  intro _; apply propagates_under_term_mapping_of_no_fresh_term_occurs
 
 
 /-!
@@ -153,24 +161,28 @@ theorem RTrigger.rsUnblockable_of_isDatalog_of_isDeterministic {obs : Obsolescen
 
 /-- This is Definition 7 from the [RPC] paper. -/
 def FactSet.is_rpc_overapproximation
+    {Fresh : Type u} [DecidableEq Fresh]
     (obs : ObsolescenceCondition sig)
     (rules : RuleSet sig)
     (hc : HeadChoice rules)
     (trg : RTrigger rules)
-    (fs : FactSet sig) : Prop :=
-  ∃ h : GroundTermMapping sig, (∀ c ∈ trg.val.rule.head_constants, h (.const c) = .const c) ∧ (∀ t ∈ trg.val.mapped_frontier, h t = t) ∧
+    (fs : FactSet (sig.withFreshConstants Fresh)) : Prop :=
+  ∃ h : GroundTermMapping (sig.withFreshConstants Fresh),
+    (∀ c ∈ trg.val.rule.head_constants, h (GroundTerm.const c).cast_withFreshConstants = (GroundTerm.const c).cast_withFreshConstants) ∧
+    (∀ t ∈ trg.val.mapped_frontier, h t.cast_withFreshConstants = t.cast_withFreshConstants) ∧
     ∀ kb : KnowledgeBase sig, (eq : rules = kb.rules) ->
     ∀ ct : RegularChaseTree obs kb, ∀ node ∈ (ct.subderivation_for_headChoice (hc.cast_of_rules_eq eq)).toChaseDerivation,
-      (¬ (trg.output_for_headChoice hc).toSet ⊆ node.facts) -> h.applyFactSet node.facts ⊆ fs
+      (¬ (trg.output_for_headChoice hc).toSet ⊆ node.facts) -> h.applyFactSet (GroundTerm.cast_withFreshConstants.apply_generalized_atom_set node.facts) ⊆ fs
 
 /-- The overapproximation definition is independant of the trigger up to equivalence. -/
 theorem FactSet.is_rpc_overapproximation_of_equiv
+    {Fresh : Type u} [DecidableEq Fresh]
     {obs : ObsolescenceCondition sig}
     {rules : RuleSet sig}
     {hc : HeadChoice rules}
     (hc_consistent : hc.consistent_for_equivalent_triggers)
     {trg1 trg2 : RTrigger rules}
-    {fs : FactSet sig}
+    {fs : FactSet (sig.withFreshConstants Fresh)}
     (overapprox : fs.is_rpc_overapproximation obs rules hc trg1) :
     trg1.equiv trg2 -> fs.is_rpc_overapproximation obs rules hc trg2 := by
   intro equiv; rcases overapprox with ⟨h, id_const, id_frontier, overapprox⟩
@@ -183,12 +195,15 @@ theorem FactSet.is_rpc_overapproximation_of_equiv
 
 /-- This is Lemma 1 from the [RPC] paper. -/
 theorem RTrigger.rsUnblockable_of_not_obsolete_for_overapproximation
+    {Fresh : Type u} [DecidableEq Fresh]
     {obs : ObsolescenceCondition sig}
-    (obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs)
+    [ObsolescenceCondition.StableAcrossSignatureCast Fresh obs]
+    (obs_propagates : (obs.cast_withFreshConstants (Fresh := Fresh)).propagates_under_term_mapping_of_no_fresh_term_occurs)
     {rules : RuleSet sig} {hc : HeadChoice rules}
     (hc_consistent : hc.consistent_for_equivalent_triggers)
-    {trg : RTrigger rules} {fs : FactSet sig} :
-    fs.is_rpc_overapproximation obs rules hc trg -> ¬ obs.cond trg.val fs -> trg.rsUnblockable obs rules hc := by
+    {trg : RTrigger rules}
+    {fs : FactSet (sig.withFreshConstants Fresh)} :
+    fs.is_rpc_overapproximation obs rules hc trg -> ¬ (obs.cast_withFreshConstants).cond trg.val.cast_withFreshConstants fs -> trg.rsUnblockable obs rules hc := by
   intro ⟨h, id_head_consts, id_frontier, overapprox⟩ not_obs
   intro kb rules_eq ct node loaded
   let trg_kb : RTrigger kb.rules := ⟨trg.val, by rw [← rules_eq]; exact trg.property⟩
@@ -199,16 +214,27 @@ theorem RTrigger.rsUnblockable_of_not_obsolete_for_overapproximation
     intro contra
     apply not_active; constructor; exact Set.subset_trans loaded (RegularChaseDerivationSkeleton.facts_node_subset_of_prec prec)
     intro is_obs; apply not_obs
-    suffices obs.cond trg.val (h.applyFactSet node2.val.facts) by
+    suffices (obs.cast_withFreshConstants).cond trg.val.cast_withFreshConstants (h.applyFactSet (GroundTerm.cast_withFreshConstants.apply_generalized_atom_set node2.val.facts)) by
       apply LaxObsolescenceCondition.monotone _ _ this
       apply overapprox _ rules_eq _ _ node2.property
       exact contra
-    apply (obs.preserved_under_equiv _).mp (obs_propagates _ _ is_obs)
-    . apply PreTrigger.equiv_of_rule_eq_of_mapped_frontier_equiv; rfl
+    apply (obs.cast_withFreshConstants.preserved_under_equiv _).mp (obs_propagates _ _ ((ObsolescenceCondition.StableAcrossSignatureCast.stable _ _).mp is_obs))
+    . apply PreTrigger.equiv_of_rule_eq_of_mapped_frontier_eq; rfl
       rw [← PreTrigger.apply_mapping_after_mapped_frontier]
-      apply List.map_id_of_id_on_all_mem; exact id_frontier
+      apply List.map_id_of_id_on_all_mem
+      simp only [PreTrigger.mapped_frontier_cast_withFreshConstants, List.mem_map]
+      intro t ⟨s, s_mem, t_eq⟩
+      rw [← t_eq]; apply id_frontier; exact s_mem
     . intro i lt t t_fresh t_mem_node2; apply contra
-      rcases RegularChaseBranch.trigger_introducing_functional_term_occurs_in_chase node2 t_mem_node2 (trg := trg_kb) t_fresh with ⟨node3, node3_prec, orig, orig_mem, equiv, headIdx_eq⟩
+      rcases t_mem_node2 with ⟨f, f_mem, t_mem_node2⟩; rw [TermMapping.mem_apply_generalized_atom_set] at f_mem
+      rcases f_mem with ⟨f', f'_mem, f_mem⟩
+      rw [f_mem] at t_mem_node2; simp only [TermMapping.apply_generalized_atom, List.mem_map] at t_mem_node2
+      rcases t_mem_node2 with ⟨s, s_mem, t_eq⟩
+      rw [PreTrigger.fresh_terms_for_head_disjunct_cast_withFreshConstants _ (by grind), List.mem_map] at t_fresh
+      rcases t_fresh with ⟨s', s'_mem, t_fresh⟩
+      rw [← t_eq] at t_fresh; have t_fresh := GroundTerm.cast_withFreshConstants_inj t_fresh
+      have s_mem_node2 : s ∈ node2.val.facts.terms := by exists f'
+      rcases RegularChaseBranch.trigger_introducing_functional_term_occurs_in_chase node2 s_mem_node2 (trg := trg_kb) (t_fresh ▸ s'_mem) with ⟨node3, node3_prec, orig, orig_mem, equiv, headIdx_eq⟩
       apply Set.subset_trans _ (RegularChaseDerivationSkeleton.facts_node_subset_of_prec node3_prec)
       rw [← RTrigger.output_for_headChoice_eq_of_equiv ((HeadChoice.consistent_for_equivalent_triggers_cast (eq := rules_eq)).mpr hc_consistent) equiv]; simp only [RTrigger.output_for_headChoice]
       suffices RegularChaseNode.regularChaseNodeInstance.adheres_to_headChoice node3.val (hc.cast_of_rules_eq rules_eq) by
@@ -217,7 +243,10 @@ theorem RTrigger.rsUnblockable_of_not_obsolete_for_overapproximation
         exact node3.val.facts_contain_origin_result orig orig_mem
       apply ct.subderivation_for_headChoice_adheres_to_headChoice
       exact node3.property
-    . exact id_head_consts
+    . simp only [PreTrigger.rule_cast_withFreshConstants, Rule.head_constants_cast_withFreshConstants, List.mem_map]
+      intro _ ⟨c, c_mem, eq⟩; rw [← eq]
+      rw [← GroundTerm.cast_withFreshConstants_const]
+      apply id_head_consts; exact c_mem
   rcases RegularChaseDerivation.fairness_prec (cd := (ct.subderivation_for_headChoice (hc.cast_of_rules_eq rules_eq)).toChaseDerivation) trg_kb with ⟨fairness_node, fair⟩
   cases ChaseDerivationSkeleton.predecessor_total node fairness_node with
   | inl prec => exists fairness_node; constructor; exact prec; apply fair; grind
@@ -225,16 +254,20 @@ theorem RTrigger.rsUnblockable_of_not_obsolete_for_overapproximation
 
 /-- A slight generalization of the above theorem showing that all equivalent triggers are also rsUnblockable. -/
 theorem RTrigger.rsUnblockable_of_equiv_trigger_not_obsolete_for_overapproximation
+    {Fresh : Type u} [DecidableEq Fresh]
     {obs : ObsolescenceCondition sig}
-    (obs_propagates : obs.propagates_under_term_mapping_of_no_fresh_term_occurs)
+    [ObsolescenceCondition.StableAcrossSignatureCast Fresh obs]
+    (obs_propagates : (obs.cast_withFreshConstants (Fresh := Fresh)).propagates_under_term_mapping_of_no_fresh_term_occurs)
     {rules : RuleSet sig} {hc : HeadChoice rules}
     (hc_consistent : hc.consistent_for_equivalent_triggers)
-    {trg : RTrigger rules} {fs : FactSet sig} :
-    fs.is_rpc_overapproximation obs rules hc trg -> ¬ obs.cond trg.val fs -> ∀ trg', trg.equiv trg' -> trg'.rsUnblockable obs rules hc := by
+    {trg : RTrigger rules}
+    {fs : FactSet (sig.withFreshConstants Fresh)} :
+    fs.is_rpc_overapproximation obs rules hc trg -> ¬ (obs.cast_withFreshConstants).cond trg.val.cast_withFreshConstants fs ->
+    ∀ trg', trg.equiv trg' -> trg'.rsUnblockable obs rules hc := by
   intro overapprox not_obs trg' trg_equiv
   apply trg'.rsUnblockable_of_not_obsolete_for_overapproximation obs_propagates hc_consistent
   . exact fs.is_rpc_overapproximation_of_equiv hc_consistent overapprox trg_equiv
-  . rw [← obs.preserved_under_equiv trg_equiv]; exact not_obs
+  . rw [← obs.cast_withFreshConstants.preserved_under_equiv (PreTrigger.equiv_cast_withFreshConstants.mpr trg_equiv)]; exact not_obs
 
 section RestrictedObsolescenceOnly
 
@@ -333,7 +366,7 @@ theorem Trigger.not_rsUnblockable_of_hc_exis_of_frontier_only_constants
   . let subs : GroundSubstitution sig := fun v => if v ∈ trg.val.rule.frontier then trg.val.subs v else .const Inhabited.default
     let trg' : RTrigger rules := ⟨⟨trg.val.rule, subs⟩, trg.property⟩
     exists trg'; constructor
-    . apply PreTrigger.equiv_of_rule_eq_of_mapped_frontier_equiv
+    . apply PreTrigger.equiv_of_rule_eq_of_mapped_frontier_eq
       . rfl
       . simp only [PreTrigger.mapped_frontier, trg', subs]
         apply List.map_congr_left

@@ -9,7 +9,6 @@ import BasicLeanDatastructures.Function.Composition
 public import ExistentialRules.ChaseSequence.Nontermination.CyclicitySequence
 public import ExistentialRules.ChaseSequence.Nontermination.RepeatableUnblockability
 public import ExistentialRules.ChaseSequence.Nontermination.RepeatingConstantMappings
-public import ExistentialRules.ChaseSequence.Nontermination.SignatureWithFreshConstants
 
 open CustomBasicDatastructures
 
@@ -603,9 +602,15 @@ structure CyclicityPrefix
     [Inhabited sig.C]
     (obs : ObsolescenceCondition sig)
     [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs]
-    -- TODO: This is still bad. It is not easy (more like impossible) to show that the propagates_under_term_mapping_of_no_fresh_term_occurs property is remains true after casting. However, maybe this conditions needs to change a bit anyway?
-    (obs_propagates : (obs.cast_withFreshConstants (Fresh := sig.V)).propagates_under_term_mapping_of_no_fresh_term_occurs)
-    (unblk : RepeatableUnblockability (obs.cast_withFreshConstants (Fresh := sig.V)))
+    {FreshUnblk : Type u} [DecidableEq FreshUnblk]
+    -- TODO: All the casting and the statement of `obs_propagates` is not very convenient.
+    -- For SkolemObsolescence and RestrictedObsolescence this is all clear since they condition is always the same for every Signature.
+    -- In the general case however, we cannot infer much about the behavior across casts.
+    -- One could maybe introduce a ObsolescenceConditionGenerator that is not bound to a specific signature, which is in spirit what SkolemObsolescence and RestrictedObsolescence are but this might come with its own set of problems.
+    -- For now, I'll keep it as is but maybe this can be reworked at a later point in time.
+    [ObsolescenceCondition.StableAcrossSignatureCast FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V))]
+    (obs_propagates : ((obs.cast_withFreshConstants (Fresh := sig.V)).cast_withFreshConstants (Fresh := FreshUnblk)).propagates_under_term_mapping_of_no_fresh_term_occurs)
+    (unblk : RepeatableUnblockability FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V)))
     {rules : RuleSet sig}
     {hc : HeadChoice rules}
     {rule : Rule sig}
@@ -622,7 +627,7 @@ structure CyclicityPrefix
 
 namespace CyclicityPrefix
 
-variable [Inhabited sig.C] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs] {obs_propagates : (obs.cast_withFreshConstants (Fresh := sig.V)).propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability (obs.cast_withFreshConstants (Fresh := sig.V))} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
+variable [Inhabited sig.C] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs] {FreshUnblk : Type u} [DecidableEq FreshUnblk] [ObsolescenceCondition.StableAcrossSignatureCast FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V))] {obs_propagates : ((obs.cast_withFreshConstants (Fresh := sig.V)).cast_withFreshConstants (Fresh := FreshUnblk)).propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V))} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
 
 /--
 Every functional term that occurs in the triggers of the `CyclicityPrefix` can only feature constants that occur in the frontier of the initial trigger.
