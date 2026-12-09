@@ -32,5 +32,20 @@ def frontierConstants (trg : PreTrigger sig) : List sig.C :=
 def termSkeleton [Inhabited sig.C] (trg : PreTrigger sig) : List (GroundTerm sig) :=
   ((trg.birthFacts).flatMap GeneralizedAtom.terms) ++ (trg.frontierConstants.map GroundTerm.const)
 
+/-- TODO -/
+theorem mapped_frontier_sub_termSkeleton [Inhabited sig.C] {trg : PreTrigger sig} :
+    trg.mapped_frontier ⊆ trg.termSkeleton := by
+  simp only [termSkeleton]
+  intro t t_mem
+  cases t with
+  | const c => apply List.mem_append_right; apply List.mem_map_of_mem; simp only [frontierConstants, List.mem_filterMap]; exists .const c
+  | func func ts arity_ok =>
+    apply List.mem_append_left
+    sorry
+
+/-- TODO -/
+theorem termSkeleton_closed_under_subterms [Inhabited sig.C] {trg : PreTrigger sig} :
+    ∀ t ∈ trg.termSkeleton, t.subterms ⊆ trg.termSkeleton := by sorry
+
 end PreTrigger
 

@@ -329,5 +329,9 @@ theorem subterms_func {f : SkolemFS sig} {ts : List (GroundTerm sig)} {arity_ok 
   intro j _ _
   simp
 
+/-- Every term occurs in its own subterms. -/
+theorem self_mem_subterms {t : GroundTerm sig} : t ∈ t.subterms := by
+  cases t <;> simp
+
 end GroundTerm
 

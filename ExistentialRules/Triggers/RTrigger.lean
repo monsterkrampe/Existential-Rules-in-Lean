@@ -25,6 +25,15 @@ abbrev RTrigger (rs : RuleSet sig) := { trg : PreTrigger sig // trg.rule ∈ rs}
 
 namespace RTrigger
 
+/-- We can cast an RTrigger to another rule set as long as we know that it is equal to the current one. -/
+abbrev cast_of_rules_eq {rs rs2 : RuleSet sig} (trg : RTrigger rs) (eq : rs = rs2) : RTrigger rs2 :=
+  ⟨trg.val, (Eq.symm eq) ▸ trg.property⟩
+
+/-- When casting for another rule set, the contained `PreTrigger` is unchanged. -/
+@[simp]
+theorem cast_of_rules_eq_val_eq {rs rs2 : RuleSet sig} {trg : RTrigger rs} {eq : rs = rs2} :
+  (trg.cast_of_rules_eq eq).val = trg.val := rfl
+
 /-- Two `RTrigger`s are equivalent if the underlying `PreTrigger`s are. -/
 abbrev equiv {rs : RuleSet sig} (trg1 trg2 : RTrigger rs) : Prop := trg1.val.equiv trg2.val
 

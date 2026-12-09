@@ -87,6 +87,10 @@ def generalizedCriticalInstance (rs : RuleSet sig) (finite : rs.finite) (additio
           )
   ⟩
 
+/-- The `generalizedCriticalInstance` is finite. This is exactly the property, which is part of the `Database`. This theorem makes this easier to access. -/
+theorem generalizedCriticalInstance_finite {rs : RuleSet sig} {finite : rs.finite} {additional_consts : List sig.C} :
+  (rs.generalizedCriticalInstance finite additional_consts).val.finite := (rs.generalizedCriticalInstance finite additional_consts).property
+
 /--
 Constants in the `generalizedCriticalInstance` are either in the additional constants or they come from the rule set.
 One should think that this is not only a subset relation but an equality.
