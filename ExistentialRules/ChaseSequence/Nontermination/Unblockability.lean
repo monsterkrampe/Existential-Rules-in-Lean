@@ -160,6 +160,7 @@ theorem RTrigger.rsUnblockable_of_isDatalog_of_isDeterministic {obs : Obsolescen
   | inr prec => exists node; constructor; grind; apply fair; exact prec
 
 /-- This is Definition 7 from the [RPC] paper. -/
+@[expose]
 def FactSet.is_rpc_overapproximation
     {Fresh : Type u} [DecidableEq Fresh]
     (obs : ObsolescenceCondition sig)
@@ -173,6 +174,23 @@ def FactSet.is_rpc_overapproximation
     ∀ kb : KnowledgeBase sig, (eq : rules = kb.rules) ->
     ∀ ct : RegularChaseTree obs kb, ∀ node ∈ (ct.subderivation_for_headChoice (hc.cast_of_rules_eq eq)).toChaseDerivation,
       (¬ (trg.output_for_headChoice hc).toSet ⊆ node.facts) -> h.applyFactSet (GroundTerm.cast_withFreshConstants.apply_generalized_atom_set node.facts) ⊆ fs
+
+/-- Each superset of an overapproximation is also an overapproximation. -/
+theorem FactSet.is_rpc_overapproximation_of_superset
+    {Fresh : Type u} [DecidableEq Fresh]
+    {obs : ObsolescenceCondition sig}
+    {rules : RuleSet sig}
+    {hc : HeadChoice rules}
+    {trg : RTrigger rules}
+    {fs : FactSet (sig.withFreshConstants Fresh)}
+    (overapprox : fs.is_rpc_overapproximation obs rules hc trg) :
+    ∀ fs2, fs ⊆ fs2 -> fs2.is_rpc_overapproximation obs rules hc trg := by
+  intro fs2 sub
+  rcases overapprox with ⟨h, id_const, id_frontier, overapprox⟩
+  exists h; constructor; exact id_const; constructor; exact id_frontier
+  intro kb eq ct node node_mem output_nmem
+  apply Set.subset_trans _ sub
+  exact overapprox kb eq ct node node_mem output_nmem
 
 /-- The overapproximation definition is independant of the trigger up to equivalence. -/
 theorem FactSet.is_rpc_overapproximation_of_equiv
@@ -343,7 +361,7 @@ theorem Trigger.not_rsUnblockable_of_hc_exis_of_frontier_only_constants
       have node2_mem := node2.property
       rw [ChaseDerivation.mem_iff_eq_head_or_mem_tail] at node2_mem
       cases node2_mem with
-      | inl node2_mem => rw [node2_mem]; simp only [ChaseTree.subderivation_for_headChoice, ct.head_subderivation_for_headChoice]; exact ct.root_mem
+      | inl node2_mem => rw [node2_mem]; simp only [ct.head_subderivation_for_headChoice]; exact ct.root_mem
       | inr node2_mem =>
         rcases node2_mem with ⟨h, _⟩
         simp only [ChaseTree.subderivation_for_headChoice] at h

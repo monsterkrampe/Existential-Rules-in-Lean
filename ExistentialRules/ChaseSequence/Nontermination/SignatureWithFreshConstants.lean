@@ -273,7 +273,34 @@ theorem Rule.isDatalog_cast_withFreshConstants {r : Rule sig} : (r.cast_withFres
 def RuleSet.cast_withFreshConstants (rs : RuleSet sig) : RuleSet (sig.withFreshConstants Fresh) :=
   rs.map Rule.cast_withFreshConstants
 
+set_option pp.proofs true
+
+/-- The cast rule set is finite if and only if it was finite before the cast. -/
+@[simp, grind =]
+theorem RuleSet.finite_cast_withFreshConstants {rs : RuleSet sig} :
+    (rs.cast_withFreshConstants (Fresh := Fresh)).finite ↔ rs.finite := by
+  constructor
+  . intro ⟨l, _, eq⟩
+    exists (l.attach.map (fun r => r.val.cast_back_withFreshConstants (by have prop := r.property; simp only [eq, cast_withFreshConstants, Set.mem_map] at prop; rcases prop with ⟨r2, _, r2_eq⟩; exists r2; rw [r2_eq]))).eraseDupsKeepRight
+    constructor; exact List.nodup_eraseDupsKeepRight _
+    intro r; simp only [List.mem_eraseDupsKeepRight, List.map_attach_eq_pmap, List.mem_pmap]
+    constructor
+    . intro ⟨r2, r2_mem, r_eq⟩
+      rw [eq, cast_withFreshConstants, Set.mem_map] at r2_mem; rcases r2_mem with ⟨r3, r3_mem, r2_eq⟩
+      simp only [← r2_eq, Rule.cast_withFreshConstants_and_back_roundtrip] at r_eq
+      rw [← r_eq]; exact r3_mem
+    . intro r_mem; exists r.cast_withFreshConstants, (by rw [eq]; apply Set.mem_map_of_mem; exact r_mem)
+      exact Rule.cast_withFreshConstants_and_back_roundtrip
+  . intro ⟨l, _, eq⟩; exists (l.map Rule.cast_withFreshConstants).eraseDupsKeepRight
+    constructor; exact List.nodup_eraseDupsKeepRight _
+    intro r; simp only [List.mem_eraseDupsKeepRight, List.mem_map]
+    constructor
+    . intro ⟨r2, r2_mem, r_eq⟩; rw [← r_eq]; apply Set.mem_map_of_mem; rw [← eq]; exact r2_mem
+    . intro r_mem; simp only [cast_withFreshConstants, Set.mem_map] at r_mem; rcases r_mem with ⟨r2, r2_mem, r_eq⟩
+      exists r2; rw [eq]; exact ⟨r2_mem, r_eq⟩
+
 /-- The constants of the cast rule set are exactly the constants of the original rule set (mapped to the left part of the sum type). -/
+@[simp, grind =]
 theorem RuleSet.constants_cast_withFreshConstants {rs : RuleSet sig} :
     (rs.cast_withFreshConstants (Fresh := Fresh)).constants = rs.constants.map .inl := by
   apply Set.ext
@@ -298,6 +325,25 @@ def SkolemFS.cast_withFreshConstants (func : SkolemFS sig) : SkolemFS (sig.withF
   headIdx_lt := by simpa using func.headIdx_lt
   v := func.v
   v_mem := by rw [Rule.existential_vars_head_disjunct_cast_withFreshConstants]; exact func.v_mem
+
+/-- Change the Sum type of `Signature.withFreshConstants` back into sig.C, given that the SkolemFS resulted from casting. -/
+@[expose]
+def SkolemFS.cast_back_withFreshConstants (func : SkolemFS (sig.withFreshConstants Fresh))
+    (resulted_from_cast : ∃ (r : Rule sig), func.rule = r.cast_withFreshConstants) : SkolemFS sig where
+  rule := func.rule.cast_back_withFreshConstants resulted_from_cast
+  headIdx := func.headIdx
+  headIdx_lt := by simpa [Rule.cast_back_withFreshConstants] using func.headIdx_lt
+  v := func.v
+  v_mem := by
+    rcases resulted_from_cast with ⟨r, resulted_from_cast⟩
+    simp only [resulted_from_cast, Rule.cast_withFreshConstants_and_back_roundtrip];
+    rw [← Rule.existential_vars_head_disjunct_cast_withFreshConstants (Fresh := Fresh)]; simp only [← resulted_from_cast]; exact func.v_mem
+
+/-- When casting and casting back, we obtain the original SkolemFS. -/
+@[simp, grind =]
+theorem SkolemFS.cast_withFreshConstants_and_back_roundtrip {func : SkolemFS sig} :
+    (func.cast_withFreshConstants (Fresh := Fresh)).cast_back_withFreshConstants (by exists func.rule) = func := by
+  simp [cast_back_withFreshConstants, cast_withFreshConstants]
 
 /-- When casting, the function symbol arity remains unchanged. -/
 @[simp, grind =]
@@ -503,6 +549,19 @@ theorem HeadChoice.consistent_for_same_rule_of_cast_withFreshConstants_rule_only
   intro trg trg2 rule_eq
   simp only [cast_withFreshConstants_rule_only]
   congr
+
+/-- Taking the output_for_headChoice of a cast trigger is the same as taking the output first and then casting. -/
+@[simp, grind =]
+theorem RTrigger.output_for_headChoice_cast_withFreshConstants_of_consistent_for_same_rule
+    [Inhabited sig.C] {rules : RuleSet sig} {trg : RTrigger rules} {hc : HeadChoice rules}
+    (hc_consistent : hc.consistent_for_same_rule) :
+    (trg.cast_withFreshConstants (Fresh := Fresh)).output_for_headChoice hc.cast_withFreshConstants_rule_only =
+    GroundTerm.cast_withFreshConstants.apply_generalized_atom_list (trg.output_for_headChoice hc) := by
+  simp only [output_for_headChoice, cast_withFreshConstants, PreTrigger.mapped_head_cast_withFreshConstants, List.getElem_map]
+  apply congrArg
+  apply List.getElem_eq_getElem_of_idx_eq
+  simp only [← HeadChoice.forRule_eq_of_consistent_for_same_rule hc_consistent]
+  exact hc.cast_withFreshConstants_rule_only_eq (Fresh := Fresh) _ trg.property
 
 section ObsolescenceCondition
 

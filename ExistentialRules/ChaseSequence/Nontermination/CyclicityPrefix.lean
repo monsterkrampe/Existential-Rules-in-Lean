@@ -612,12 +612,13 @@ structure CyclicityPrefix
     (obs_propagates : ((obs.cast_withFreshConstants (Fresh := sig.V)).cast_withFreshConstants (Fresh := FreshUnblk)).propagates_under_term_mapping_of_no_fresh_term_occurs)
     (unblk : RepeatableUnblockability FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V)))
     {rules : RuleSet sig}
+    (rules_finite : rules.finite)
     {hc : HeadChoice rules}
     {rule : Rule sig}
     (rule_mem : rule ∈ rules)
     (rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ [])
     extends PreCyclicityPrefix obs rule_mem rule_hc_exis where
-  triggers_unblockable : ∀ orig ∈ triggers, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars hc.cast_withFreshConstants_rule_only orig.fst
+  triggers_unblockable : ∀ orig ∈ triggers, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars (RuleSet.finite_cast_withFreshConstants.mpr rules_finite) hc.cast_withFreshConstants_rule_only orig.fst
   -- The following is not stated as in the RPC paper but should mean the same thing. The paper states that the constantMappingForRepetition is reversible for each trigger in each repetition. This should be the same as demanding (what we state) that each repetition of the constantMappingForRepetition is reversible for the triggers in the original list. At least this is more convenient to use for us.
   constantMapping_reversible_in_each_step : ∀ i : Nat, ∀ orig ∈ toPreCyclicityPrefix.triggers,
     (toPreCyclicityPrefix.constantMappingForRepetition.repeat_fun i).isReversible orig.fst.val.termSkeleton.toSet
@@ -627,14 +628,14 @@ structure CyclicityPrefix
 
 namespace CyclicityPrefix
 
-variable [Inhabited sig.C] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs] {FreshUnblk : Type u} [DecidableEq FreshUnblk] [ObsolescenceCondition.StableAcrossSignatureCast FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V))] {obs_propagates : ((obs.cast_withFreshConstants (Fresh := sig.V)).cast_withFreshConstants (Fresh := FreshUnblk)).propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V))} {rules : RuleSet sig} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
+variable [Inhabited sig.C] {obs : ObsolescenceCondition sig} [ObsolescenceCondition.StableAcrossSignatureCast sig.V obs] {FreshUnblk : Type u} [DecidableEq FreshUnblk] [ObsolescenceCondition.StableAcrossSignatureCast FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V))] {obs_propagates : ((obs.cast_withFreshConstants (Fresh := sig.V)).cast_withFreshConstants (Fresh := FreshUnblk)).propagates_under_term_mapping_of_no_fresh_term_occurs} {unblk : RepeatableUnblockability FreshUnblk (obs.cast_withFreshConstants (Fresh := sig.V))} {rules : RuleSet sig} {rules_finite : rules.finite} {hc : HeadChoice rules} {rule : Rule sig} {rule_mem : rule ∈ rules} {rule_hc_exis : rule.existential_vars_for_head_disjunct (hc.forRule rule_mem).val (hc.forRule rule_mem).isLt ≠ []}
 
 /--
 Every functional term that occurs in the triggers of the `CyclicityPrefix` can only feature constants that occur in the frontier of the initial trigger.
 This is the case since a functional term can only come from an existential rule. But by the above result, the frontier of this rule then needs to feature
 a functional term from the original trigger, which in turn features all constants from the original frontier.
 -/
-theorem func_term_in_triggers_features_constants_from_initial_frontier {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+theorem func_term_in_triggers_features_constants_from_initial_frontier {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
     ∀ i,
     ∀ t ∈ (FiniteTriggerList.result
       (rule.body_database.toFactSet.val ∪ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.toSet)
@@ -731,7 +732,7 @@ such that the constant occurs again in this functional term.
 This is used to show that applying the mapping repeatedly will therefore grow the term indefinitely.
 -/
 theorem constantMappingForRepetition_on_some_initial_frontier_constant_contains_this_contant
-    {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+    {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
     ∃ c ∈ rule.frontier.map .inr,
     ∃ func ts arity_ok, cp.constantMappingForRepetition c = .func func ts arity_ok ∧ c ∈ (GroundTerm.func func ts arity_ok).constants := by
   rcases cp.exis_triggers_feature_function_in_frontier cp.last_trigger cp.last_trigger_mem (by
@@ -762,7 +763,7 @@ theorem constantMappingForRepetition_on_some_initial_frontier_constant_contains_
     exact mem_mapped_frontier'
 
 /-- There is a term in the database origin result that keeps growing along the `constantMappingForRepetition`. -/
-theorem constantMappingForRepetition_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+theorem constantMappingForRepetition_growing {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
     ∃ t ∈ (rule.body_database_origin rule_mem hc.cast_withFreshConstants_rule_only).result.flatMap GeneralizedAtom.terms,
     ∀ n, ((cp.constantMappingForRepetition.repeat_fun n).apply_ground_term t).depth ≥ n.succ := by
   rcases List.exists_mem_of_ne_nil _ rule_hc_exis with ⟨v, v_mem⟩
@@ -817,7 +818,7 @@ theorem constantMappingForRepetition_growing {cp : CyclicityPrefix obs obs_propa
         apply List.le_max?_getD_of_mem; apply List.mem_map_of_mem; apply List.mem_map_of_mem; exact s2_mem
 
 /-- For each n, the last trigger in the n-th sequence produces a term of depth at least n + 2. -/
-theorem infiniteList_of_finiteLists_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+theorem infiniteList_of_finiteLists_growing {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
     ∀ n, ∃ t ∈ ((cp.infiniteList_of_finiteLists.get n).toList.getLast (NonEmptyList.toList_ne_nil)).result.flatMap GeneralizedAtom.terms, t.depth ≥ n + 2 := by
   rcases cp.constantMappingForRepetition_growing with ⟨t, t_mem, t_depth_ge⟩
   intro n
@@ -842,7 +843,7 @@ theorem infiniteList_of_finiteLists_growing {cp : CyclicityPrefix obs obs_propag
   . exact t_depth_ge
 
 /-- For each n, we can find a trigger in the generated infinite list that yields a term of depth at least n. -/
-theorem infiniteTriggerList_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+theorem infiniteTriggerList_growing {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
     ∀ n, ∃ trg ∈ cp.infiniteTriggerList, ∃ t ∈ trg.result.flatMap GeneralizedAtom.terms, t.depth ≥ n := by
   intro n; rcases cp.infiniteList_of_finiteLists_growing n with ⟨t, t_mem, t_depth_ge⟩
   exists (cp.infiniteList_of_finiteLists.get n).toList.getLast (NonEmptyList.toList_ne_nil)
@@ -858,7 +859,7 @@ theorem infiniteTriggerList_growing {cp : CyclicityPrefix obs obs_propagates unb
   . exists t; grind
 
 /-- For each number n, we can find a node in the generated chase derivation that has a term of depth at least n. -/
-theorem infiniteRegularChaseDerivationSkeleton_growing {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+theorem infiniteRegularChaseDerivationSkeleton_growing {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
     ∀ n, ∃ node ∈ cp.infiniteRegularChaseDerivationSkeleton, ∃ t ∈ node.facts.terms, t.depth ≥ n := by
   intro n; rcases cp.infiniteTriggerList_growing n with ⟨trg, trg_mem, t, t_mem, t_depth_ge⟩
   rw [InfiniteList.mem_iff] at trg_mem; rcases trg_mem with ⟨i, trg_mem⟩
@@ -877,8 +878,8 @@ theorem infiniteRegularChaseDerivationSkeleton_growing {cp : CyclicityPrefix obs
     . exact t_depth_ge
 
 /-- Every trigger in each repetition is unblockable. -/
-theorem infiniteList_of_finiteLists_unblockable {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
-    ∀ i, ∀ orig ∈ (cp.infiniteList_of_finiteLists.get i).toList, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars hc.cast_withFreshConstants_rule_only orig.fst := by
+theorem infiniteList_of_finiteLists_unblockable {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
+    ∀ i, ∀ orig ∈ (cp.infiniteList_of_finiteLists.get i).toList, unblk.trigger_unblockable rules.cast_withFreshConstantsForVars (RuleSet.finite_cast_withFreshConstants.mpr rules_finite) hc.cast_withFreshConstants_rule_only orig.fst := by
   intro i orig orig_mem
   simp only [PreCyclicityPrefix.infiniteList_of_finiteLists, InfiniteList.compute_get, PreCyclicityPrefix.ithRepetition, NonEmptyList.toList_from_ne_nil, List.mem_map] at orig_mem
   rcases orig_mem with ⟨orig2, orig2_mem, orig_eq⟩
@@ -888,7 +889,7 @@ theorem infiniteList_of_finiteLists_unblockable {cp : CyclicityPrefix obs obs_pr
   . apply cp.triggers_unblockable; exact orig2_mem
 
 /-- Every trigger in the `PreCyclicityPrefix.infiniteTriggerList` is unblockable. -/
-theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis} :
+theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis} :
     ∀ orig ∈ cp.infiniteTriggerList, RTrigger.kbUnblockable obs.cast_withFreshConstants (rule.body_kb rules) hc.cast_withFreshConstants_rule_only orig.fst := by
   unfold PreCyclicityPrefix.infiniteTriggerList
   intro orig orig_mem
@@ -912,7 +913,7 @@ theorem infiniteTriggerList_unblockable {cp : CyclicityPrefix obs obs_propagates
     exact still_holds
 
 /-- By repeating the `CyclicityPrefix` indefinitely, we obtain a `CyclicityBranch`. -/
-def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis) :
+def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis) :
     CyclicityBranch obs.cast_withFreshConstants (rule.body_kb rules) hc.cast_withFreshConstants_rule_only :=
   let deriv := cp.infiniteRegularChaseDerivationSkeleton
   {
@@ -976,7 +977,7 @@ def to_cyclicityBranch (cp : CyclicityPrefix obs obs_propagates unblk rule_mem r
   }
 
 /-- If a rule set admist a `CyclicityPrefix`, then we can also build a `CyclicityBranch` and therefore we witness that the `RuleSet.neverTerminates`. -/
-theorem neverTerminates_of_cyclicityPrefix (cp : CyclicityPrefix obs obs_propagates unblk rule_mem rule_hc_exis) :
+theorem neverTerminates_of_cyclicityPrefix (cp : CyclicityPrefix obs obs_propagates unblk rules_finite rule_mem rule_hc_exis) :
     rules.cast_withFreshConstantsForVars.neverTerminates obs.cast_withFreshConstants (RegularChaseNode rules.cast_withFreshConstantsForVars) :=
   cp.to_cyclicityBranch.neverTerminates_of_cyclicityBranch
 

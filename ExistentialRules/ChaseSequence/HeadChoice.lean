@@ -296,5 +296,9 @@ theorem subderivation_for_headChoice_adheres_to_headChoice {ct : ChaseTree N obs
   apply TreeDerivation.subderivation_for_headChoice_adheres_to_headChoice_of_root_adheres
   intro orig orig_mem; rw [ct.database_first.right.right] at orig_mem; simp at orig_mem
 
+/-- The head of `subderivation_for_headChoice` is the root of the chase tree. -/
+theorem head_subderivation_for_headChoice {ct : ChaseTree N obs kb} {hc : HeadChoice kb.rules} :
+  (ct.subderivation_for_headChoice hc).head = ct.root := ct.toTreeDerivation.head_subderivation_for_headChoice
+
 end ChaseTree
 
