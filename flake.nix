@@ -1,7 +1,7 @@
 {
   description = "Existential Rules in Lean";
 
-  inputs.nixpkgs.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.xz";
+  inputs.nixpkgs.url = "https://channels.nixos.org/nixos-26.11/nixexprs.tar.zst";
 
   outputs = { self, nixpkgs }:
     let
